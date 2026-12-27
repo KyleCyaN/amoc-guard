@@ -2,7 +2,7 @@
 # Sync bundled Clash (.yaml) & MosDNS (.txt) rule providers from upstream repository.
 # Notes:
 # - Upstream Clash rule files (*.txt or *.yaml) are normalized to rules/clash/<name>.yaml (LF).
-# - ChatGPT & Claude upstream files are skipped because they are consolidated into rules/clash/AI.yaml.
+# - ChatGPT & Claude are consolidated in AI.yaml; Bing is consolidated in Microsoft.yaml.
 # - MosDNS domain/CIDR lists remain plain-text .txt as required by MosDNS domain_set/ip_set.
 set -eu
 
@@ -21,8 +21,8 @@ for f in "$TMP_DIR/upstream"/*.txt "$TMP_DIR/upstream"/*.yaml; do
     base="$(basename "$f")"
     stem="${base%.*}"
     case "$stem" in
-        ChatGPT|Claude)
-            echo "[amoc-guard] Skipping $base (consolidated in rules/clash/AI.yaml)"
+        ChatGPT|Claude|Bing)
+            echo "[amoc-guard] Skipping $base (consolidated in AI.yaml / Microsoft.yaml)"
             continue
             ;;
     esac

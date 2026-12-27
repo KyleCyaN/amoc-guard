@@ -1,44 +1,238 @@
 payload:
+  # ============================================================================
+  # Microsoft + Bing Unified Rule Provider (Classical YAML)
+  # Covers: Microsoft Core, Bing, Copilot, MSN, Edge, OneDrive, Office/M365,
+  #         Outlook/Live/Hotmail, Teams/Skype, Windows/Update/Auth, VS/VSCode, Azure
+  # Note: GitHub, XboxLive, and MicrosoftFlightSimulator stay in separate files.
+  # ============================================================================
+
+  # ----------------------------------------------------------------------------
+  # 1. Microsoft Core & Official Services
+  # ----------------------------------------------------------------------------
+  - DOMAIN-SUFFIX,microsoft.com
+  - DOMAIN-SUFFIX,microsoft.net
+  - DOMAIN-SUFFIX,microsoft.org
+  - DOMAIN-SUFFIX,microsoft.io
+  - DOMAIN-SUFFIX,cloud.microsoft
+  - DOMAIN-SUFFIX,static.microsoft
+  - DOMAIN-SUFFIX,aka.ms
+  - DOMAIN-SUFFIX,msft.net
+  - DOMAIN-SUFFIX,msftstatic.com
+  - DOMAIN-SUFFIX,s-msft.com
+  - DOMAIN-SUFFIX,gfx.ms
+  - DOMAIN-SUFFIX,sfx.ms
+  - DOMAIN-SUFFIX,svc.ms
+  - DOMAIN-SUFFIX,msidentity.com
+  - DOMAIN-SUFFIX,microsoftstore.com
+  - DOMAIN-SUFFIX,microsoftstore.com.cn
+  - DOMAIN-SUFFIX,microsoftstore.com.hk
+  - DOMAIN-SUFFIX,surface.com
+  - DOMAIN-SUFFIX,microsofttranslator.com
+  - DOMAIN-SUFFIX,microsoft365.com
+  - DOMAIN-SUFFIX,microsoftcloud.com
+  - DOMAIN-SUFFIX,microsoftapp.net
+  - DOMAIN-SUFFIX,microsoftpersonalcontent.com
+  - DOMAIN-SUFFIX,microsoftstream.com
+  - DOMAIN-SUFFIX,microsoftteams.com
+  - DOMAIN-SUFFIX,microsoftedge.com
+  - DOMAIN-SUFFIX,microsoftedgeinsider.com
+  - DOMAIN-SUFFIX,microsoftadvertising.com
+
+  # ----------------------------------------------------------------------------
+  # 2. Bing, Copilot, MSN & Edge
+  # ----------------------------------------------------------------------------
+  - DOMAIN-SUFFIX,bing
+  - DOMAIN-SUFFIX,bing.com
+  - DOMAIN-SUFFIX,bing.com.cn
+  - DOMAIN-SUFFIX,bing.net
+  - DOMAIN-SUFFIX,bing123.com
+  - DOMAIN-SUFFIX,bingads.com
+  - DOMAIN-SUFFIX,bingagencyawards.com
+  - DOMAIN-SUFFIX,bingapis.com
+  - DOMAIN-SUFFIX,bingapistatistics.com
+  - DOMAIN-SUFFIX,bingparachute.com
+  - DOMAIN-SUFFIX,bingsandbox.com
+  - DOMAIN-SUFFIX,bingstatic.com
+  - DOMAIN-SUFFIX,bingvisualsearch.com
+  - DOMAIN-SUFFIX,bingworld.com
+  - DOMAIN-SUFFIX,copilot.com
+  - DOMAIN-SUFFIX,copilot-stg.com
+  - DOMAIN-SUFFIX,msn.com
+  - DOMAIN-SUFFIX,msn.cn
+  - DOMAIN-SUFFIX,s-msn.com
+  - DOMAIN-SUFFIX,microsoftnews.com
+  - DOMAIN-SUFFIX,microsoftstart.com
+  - DOMAIN-SUFFIX,start.com
+  - DOMAIN-SUFFIX,msedge.net
+  - DOMAIN-SUFFIX,a-msedge.net
+  - DOMAIN-SUFFIX,c-msedge.net
+  - DOMAIN-SUFFIX,l-msedge.net
+  - DOMAIN-SUFFIX,s-msedge.net
+  - DOMAIN-SUFFIX,t-msedge.net
+  - DOMAIN-SUFFIX,spo-msedge.net
+  - DOMAIN-SUFFIX,s-dc-msedge.net
+
+  # ----------------------------------------------------------------------------
+  # 3. OneDrive, Live, Outlook, Hotmail, Skype & Teams
+  # ----------------------------------------------------------------------------
+  - DOMAIN-SUFFIX,1drv.com
+  - DOMAIN-SUFFIX,1drv.ms
+  - DOMAIN-SUFFIX,onedrive.com
   - DOMAIN-SUFFIX,onedrive.co
   - DOMAIN-SUFFIX,onedrive.co.uk
   - DOMAIN-SUFFIX,onedrive.eu
   - DOMAIN-SUFFIX,onedrive.net
   - DOMAIN-SUFFIX,onedrive.org
-  - DOMAIN-SUFFIX,onenote.com
-  - DOMAIN-SUFFIX,onenote.net
-  - DOMAIN-SUFFIX,onestore.ms
-  - DOMAIN-SUFFIX,onmicrosoft.com
-  - DOMAIN-SUFFIX,onmschina.cn
   - DOMAIN-SUFFIX,livefilestore.com
+  - DOMAIN-SUFFIX,onestore.ms
+  - DOMAIN-SUFFIX,live.com
+  - DOMAIN-SUFFIX,live.net
+  - DOMAIN-SUFFIX,outlook.com
+  - DOMAIN-SUFFIX,outlook.cn
+  - DOMAIN-SUFFIX,hotmail.com
+  - DOMAIN-SUFFIX,hotmail.co
+  - DOMAIN-SUFFIX,hotmail.eu
+  - DOMAIN-SUFFIX,hotmail.net
+  - DOMAIN-SUFFIX,hotmail.org
+  - DOMAIN-SUFFIX,skype.com
+  - DOMAIN-SUFFIX,skype.net
+  - DOMAIN-SUFFIX,skypeassets.com
+  - DOMAIN-SUFFIX,skypeassets.net
+  - DOMAIN-SUFFIX,skype-edf.akadns.net
+  - DOMAIN-SUFFIX,skypedata.akadns.net
+  - DOMAIN-SUFFIX,sfbassets.com
+  - DOMAIN-SUFFIX,sfbassets.net
+  - DOMAIN-SUFFIX,yammer.com
+
+  # ----------------------------------------------------------------------------
+  # 4. Office, Microsoft 365, SharePoint, Power Platform & Dynamics
+  # ----------------------------------------------------------------------------
   - DOMAIN-SUFFIX,office.com
   - DOMAIN-SUFFIX,office.net
-  - DOMAIN-SUFFIX,office365-net.cn
-  - DOMAIN-SUFFIX,office365.cn
   - DOMAIN-SUFFIX,office365.com
+  - DOMAIN-SUFFIX,office365.cn
+  - DOMAIN-SUFFIX,office365-net.cn
   - DOMAIN-SUFFIX,office365love.com
-  - DOMAIN-SUFFIX,officecdn-microsoft-com.akamaized.net
+  - DOMAIN-SUFFIX,office365tw.com
   - DOMAIN-SUFFIX,officedev.cn
   - DOMAIN-SUFFIX,officeplus.cn
   - DOMAIN-SUFFIX,officeppe.net
   - DOMAIN-SUFFIX,officewebapps.cn
+  - DOMAIN-SUFFIX,o365weve.com
+  - DOMAIN-SUFFIX,o365weve-dev.com
+  - DOMAIN-SUFFIX,o365weve-ppe.com
+  - DOMAIN-SUFFIX,onenote.com
+  - DOMAIN-SUFFIX,onenote.net
+  - DOMAIN-SUFFIX,sway.com
+  - DOMAIN-SUFFIX,sway-cdn.com
   - DOMAIN-SUFFIX,sharepoint.com
+  - DOMAIN-SUFFIX,sharepoint.cn
   - DOMAIN-SUFFIX,sharepointonline.com
-  - DOMAIN-SUFFIX,spoprod-a.akamaihd.net
+  - DOMAIN-SUFFIX,onmicrosoft.com
+  - DOMAIN-SUFFIX,onmschina.cn
+  - DOMAIN-SUFFIX,powerapps.com
+  - DOMAIN-SUFFIX,powerappscdn.net
+  - DOMAIN-SUFFIX,powerautomate.com
+  - DOMAIN-SUFFIX,powerbi.com
+  - DOMAIN-SUFFIX,dynamics.com
+  - DOMAIN-SUFFIX,fluidpreview.com
+
+  # ----------------------------------------------------------------------------
+  # 5. Windows, Updates, NCSI, Identity/Auth, PKI & Telemetry
+  # ----------------------------------------------------------------------------
   - DOMAIN-SUFFIX,windows.com
-  - DOMAIN,ctldl.windowsupdate.com
-  - DOMAIN,update.microsoft.com
-  - DOMAIN,update.microsoft.com.nsatc.net
-  - DOMAIN,download.windowsupdate.com
-  - DOMAIN,download.microsoft.com
-  - DOMAIN,crl.microsoft.com
-  - DOMAIN,crl.microsoft.com.nsatc.net
-  - DOMAIN,login.live.com
-  - DOMAIN,secure.live.com
-  - DOMAIN,login.microsoftonline.com
-  - DOMAIN,secure.microsoftonline.com
-  - DOMAIN,login.microsoftonline-p.com
-  - DOMAIN,login.microsoftonline-p.net
-  - DOMAIN,microsoftonline.com
-  - DOMAIN,msocdn.com
+  - DOMAIN-SUFFIX,windows.net
+  - DOMAIN-SUFFIX,windowsupdate.com
+  - DOMAIN-SUFFIX,windowssearch.com
+  - DOMAIN-SUFFIX,windowscommunity.net
+  - DOMAIN-SUFFIX,msftconnecttest.com
+  - DOMAIN-SUFFIX,msftncsi.com
+  - DOMAIN-SUFFIX,msocsp.com
+  - DOMAIN-SUFFIX,microsoftonline.com
+  - DOMAIN-SUFFIX,microsoftonline.cn
+  - DOMAIN-SUFFIX,microsoftonline-p.com
+  - DOMAIN-SUFFIX,microsoftonline-p.net
+  - DOMAIN-SUFFIX,passport.net
+  - DOMAIN-SUFFIX,msauth.net
+  - DOMAIN-SUFFIX,msauth.cn
+  - DOMAIN-SUFFIX,msauthimages.net
+  - DOMAIN-SUFFIX,msauthimages.cn
+  - DOMAIN-SUFFIX,msftauth.net
+  - DOMAIN-SUFFIX,msftauth.cn
+  - DOMAIN-SUFFIX,msftauthimages.net
+  - DOMAIN-SUFFIX,msftauthimages.cn
+  - DOMAIN-SUFFIX,aadrm.com
+  - DOMAIN-SUFFIX,cloudappsecurity.com
+  - DOMAIN-SUFFIX,msecnd.net
+  - DOMAIN-SUFFIX,msocdn.com
+  - DOMAIN-SUFFIX,exp-tas.com
+  - DOMAIN-SUFFIX,footprintdns.com
+  - DOMAIN-SUFFIX,aria.ms
+  - DOMAIN-SUFFIX,clarity.ms
+  - DOMAIN-SUFFIX,nelreports.net
+
+  # ----------------------------------------------------------------------------
+  # 6. Developer, Visual Studio, VS Code, .NET, NuGet & Core Azure
+  # ----------------------------------------------------------------------------
+  - DOMAIN-SUFFIX,visualstudio.com
+  - DOMAIN-SUFFIX,visualstudio.net
+  - DOMAIN-SUFFIX,visualstudio.co
+  - DOMAIN-SUFFIX,visualstudio.co.uk
+  - DOMAIN-SUFFIX,visualstudio.eu
+  - DOMAIN-SUFFIX,vsassets.io
+  - DOMAIN-SUFFIX,vsallin.net
+  - DOMAIN-SUFFIX,tfsallin.net
+  - DOMAIN-SUFFIX,vscode.dev
+  - DOMAIN-SUFFIX,vscode-cdn.net
+  - DOMAIN-SUFFIX,vscode-unpkg.net
+  - DOMAIN-SUFFIX,vscode-webview.net
+  - DOMAIN-SUFFIX,vscodeedu.app
+  - DOMAIN-SUFFIX,vscodeedu.com
+  - DOMAIN-SUFFIX,dot.net
+  - DOMAIN-SUFFIX,asp.net
+  - DOMAIN-SUFFIX,aspnetcdn.com
+  - DOMAIN-SUFFIX,blazor.net
+  - DOMAIN-SUFFIX,nuget.org
+  - DOMAIN-SUFFIX,msdn.com
+  - DOMAIN-SUFFIX,powershellgallery.com
+  - DOMAIN-SUFFIX,sysinternals.com
+  - DOMAIN-SUFFIX,appcenter.ms
+  - DOMAIN-SUFFIX,jwt.ms
+  - DOMAIN-SUFFIX,botframework.com
+  - DOMAIN-SUFFIX,azure.com
+  - DOMAIN-SUFFIX,azure.cn
+  - DOMAIN-SUFFIX,azure.net
+  - DOMAIN-SUFFIX,azure-api.net
+  - DOMAIN-SUFFIX,azure-devices.net
+  - DOMAIN-SUFFIX,azurecomcdn.net
+  - DOMAIN-SUFFIX,azurecomm.net
+  - DOMAIN-SUFFIX,azurecontainer.io
+  - DOMAIN-SUFFIX,azurefd.net
+  - DOMAIN-SUFFIX,azurestaticapps.net
+  - DOMAIN-SUFFIX,azurewebsites.net
+  - DOMAIN-SUFFIX,cloudapp.net
+  - DOMAIN-SUFFIX,signalr.net
+  - DOMAIN-SUFFIX,applicationinsights.io
+  - DOMAIN-SUFFIX,applicationinsights.net
+
+  # ----------------------------------------------------------------------------
+  # 7. Third-Party CDN Endpoints
+  # ----------------------------------------------------------------------------
+  - DOMAIN-SUFFIX,officecdn-microsoft-com.akamaized.net
+  - DOMAIN-SUFFIX,spoprod-a.akamaihd.net
+  - DOMAIN,img-prod-cms-rt-microsoft-com.akamaized.net
+  - DOMAIN,img-s-msn-com.akamaized.net
+  - DOMAIN,mwf-service.akamaized.net
+  - DOMAIN,statics-marketingsites-eas-ms-com.akamaized.net
+  - DOMAIN,statics-marketingsites-eus-ms-com.akamaized.net
+  - DOMAIN,statics-marketingsites-wcus-ms-com.akamaized.net
+
+  # ----------------------------------------------------------------------------
+  # 8. Keywords & Geosite Fallback
+  # ----------------------------------------------------------------------------
   - DOMAIN-KEYWORD,1drv
   - DOMAIN-KEYWORD,microsoft
+  - DOMAIN-KEYWORD,onedrive
+  - DOMAIN-KEYWORD,skydrive
+  - GEOSITE,bing
+  - GEOSITE,onedrive

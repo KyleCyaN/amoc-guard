@@ -334,6 +334,40 @@ class TestBundledClashRules(unittest.TestCase):
         ):
             self.assertIn(required_yt, yt_base, f'Missing expected YouTube rule: {required_yt}')
 
+    def test_microsoft_yaml_merges_bing_without_duplicates_or_misplaced_rules(self):
+        clash_dir = REPO_ROOT / 'rules' / 'clash'
+        self.assertFalse((clash_dir / 'Bing.yaml').exists(), 'Bing.yaml should be merged into Microsoft.yaml')
+        ms_items = [
+            l.strip()[2:].strip()
+            for l in (clash_dir / 'Microsoft.yaml').read_text(encoding='utf-8').splitlines()
+            if l.strip().startswith('- ')
+        ]
+        self.assertEqual(len(ms_items), len(set(ms_items)), 'Duplicate rules found in Microsoft.yaml')
+        ms_set = set(ms_items)
+        for required in (
+            'DOMAIN-SUFFIX,microsoft.com',
+            'DOMAIN-SUFFIX,bing.com',
+            'DOMAIN-SUFFIX,copilot.com',
+            'DOMAIN-SUFFIX,msn.com',
+            'DOMAIN-SUFFIX,onedrive.com',
+            'DOMAIN-SUFFIX,office.com',
+            'DOMAIN-SUFFIX,outlook.com',
+            'DOMAIN-SUFFIX,windowsupdate.com',
+            'DOMAIN-SUFFIX,microsoftonline.com',
+            'DOMAIN-SUFFIX,vscode.dev',
+            'DOMAIN-SUFFIX,azure.com',
+            'DOMAIN-KEYWORD,microsoft',
+            'GEOSITE,bing',
+        ):
+            self.assertIn(required, ms_set, f'Missing expected Microsoft/Bing rule: {required}')
+        # Legacy misplaced ChatGPT/Cloudflare rules from old Bing.txt must not remain
+        for forbidden in (
+            'DOMAIN-SUFFIX,static.cloudflareinsights.com',
+            'IP-CIDR,24.199.123.28/32',
+            'IP-CIDR,64.23.132.171/32',
+        ):
+            self.assertNotIn(forbidden, ms_set, f'Misplaced rule found in Microsoft.yaml: {forbidden}')
+
 
 if __name__ == '__main__':
     unittest.main()
