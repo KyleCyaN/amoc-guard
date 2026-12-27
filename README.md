@@ -164,7 +164,7 @@ amoc-guard/
 │   └── verify.py                    # End-to-end live anti-leak verification suite
 ├── rules/                           # Bundled rules (Clash .yaml + MosDNS plain-text .txt)
 │   ├── clash/                       # 21 Clash classical .yaml rule-provider lists (incl. unified AI.yaml & Microsoft.yaml)
-│   └── mosdns/                      # 6 MosDNS domain/CIDR plain-text lists
+│   └── mosdns/                      # 4 MosDNS domain/CIDR plain-text lists (CNCIDR, Direct, LANCIDR, Private)
 ├── hooks/
 │   ├── firewall-hook.sh             # Firewall & OpenClash custom firewall hook entrypoint
 │   ├── 99-amoc-guard.hotplug        # Dynamic LAN IPv4/IPv6 prefix refresh on interface events
@@ -180,7 +180,7 @@ amoc-guard/
 
 `rules/clash/*.yaml` bundles 21 Clash/Mihomo classical YAML rule-provider sets (synced, deduplicated, and enriched from [KyleCyaN/clash-rule-providers](https://github.com/KyleCyaN/clash-rule-providers) & upstream registries), including unified `rules/clash/AI.yaml` (ChatGPT, Claude, Gemini, Muse, Grok) and `rules/clash/Microsoft.yaml` (Microsoft + Bing + Copilot + OneDrive + Office + Azure), with `Google.yaml` cleanly decoupled from AI and YouTube. STUN blocking is enforced universally via `templates/openclash_custom_rules.list` (`DOMAIN-KEYWORD,stun` + ports 3478/5349/19302) rather than a static `STUN.yaml`.
 
-`rules/mosdns/*.txt` bundles 6 plain-text domain/CIDR lists kept as `.txt` because MosDNS `domain_set`/`ip_set` requires line-delimited plain text rather than YAML.
+`rules/mosdns/*.txt` bundles 4 clean plain-text lists (`CNCIDR.txt`, `Direct.txt`, `LANCIDR.txt`, `Private.txt`) kept as `.txt` because MosDNS `domain_set`/`ip_set` requires line-delimited plain text rather than YAML (`Netflix` and `Telegram` are handled natively by OpenClash Fake-IP).
 
 To refresh upstream rules (while preserving `rules/clash/AI.yaml`):
 

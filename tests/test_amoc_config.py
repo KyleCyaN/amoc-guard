@@ -427,5 +427,44 @@ class TestCrossArchPortability(unittest.TestCase):
         self.assertNotIn('br-lan', tpl)
 
 
+class TestBundledMosdnsRules(unittest.TestCase):
+    def test_mosdns_rules_cleaned_and_valid(self):
+        md_dir = REPO_ROOT / 'rules' / 'mosdns'
+        self.assertFalse((md_dir / 'Netflix.txt').exists())
+        self.assertFalse((md_dir / 'Telegram.txt').exists())
+
+        # LANCIDR must be valid CIDRs and must not collide with OpenClash Fake-IP 198.18.0.0/16
+        lan_lines = [l.strip() for l in (md_dir / 'LANCIDR.txt').read_text(encoding='utf-8').splitlines() if l.strip()]
+        self.assertEqual(len(lan_lines), len(set(lan_lines)))
+        fake_ip = ipaddress.ip_address('198.18.0.1')
+        for cidr in lan_lines:
+            net = ipaddress.ip_network(cidr, strict=False)
+            self.assertNotIn(fake_ip, net, f'LANCIDR {cidr} overlaps OpenClash Fake-IP range')
+
+        # Private.txt must exclude stray Steam domain and include standard private TLDs
+        priv = [l.strip() for l in (md_dir / 'Private.txt').read_text(encoding='utf-8').splitlines() if l.strip()]
+        self.assertEqual(len(priv), len(set(priv)))
+        self.assertNotIn('test.steampowered.com', priv)
+        for req in ('local', 'lan', 'internal', 'home.arpa'):
+            self.assertIn(req, priv)
+
+        # Direct.txt must be deduplicated and exclude known DNS leak test traps
+        direct_lines = [l.strip().lower() for l in (md_dir / 'Direct.txt').read_text(encoding='utf-8').splitlines() if l.strip()]
+        self.assertEqual(len(direct_lines), len(set(direct_lines)))
+        direct_set = set(direct_lines)
+        for trap in ('whoami.akamai.net', 'akamai.com', 'doh.pub'):
+            self.assertNotIn(trap, direct_set)
+
+        # Greylist template must cover all 5 AI providers + leak test domains with zero duplicates
+        gl = [
+            l.strip() for l in (REPO_ROOT / 'templates' / 'mosdns_greylist.txt').read_text(encoding='utf-8').splitlines()
+            if l.strip() and not l.strip().startswith('#')
+        ]
+        self.assertEqual(len(gl), len(set(gl)))
+        for req in ('domain:whoami.akamai.net', 'domain:dnsleaktest.com', 'domain:chatgpt.com',
+                    'domain:claude.ai', 'domain:deepmind.google', 'domain:meta.ai', 'domain:grok.com'):
+            self.assertIn(req, gl)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -11972,7 +11972,6 @@ akadns88.net
 akadns99.net
 akaifa.com
 akailibrary.com
-akamai.com
 akashadata.com
 akashic.cc
 akaxin.com
@@ -17146,7 +17145,6 @@ bj-zkhb.com
 bj-zywh.com
 bj003.com
 bj0yx.com
-bj1.api.bing.com
 bj1000e.com
 bj148.org
 bj159zx.com
@@ -25102,7 +25100,6 @@ cn.mm.bing.net
 cn.net
 cn.pool.ntp.org
 cn.vc
-cn.windowssearch.com
 cn0-6.com
 cn006.com
 cn010w.com
@@ -27569,7 +27566,6 @@ crispstata.com
 crisydney.com
 criwashington.com
 crjfw.com
-crl.globalsign.net
 crl.kaspersky.com
 crlf0710.com
 crlg.com
@@ -28061,7 +28057,6 @@ ctjl.net
 ctjsoft.com
 ctkq.com
 ctlcdn.com
-ctldl.windowsupdate.com
 ctlife.tv
 ctma.net
 ctmcq.com
@@ -30221,12 +30216,10 @@ dev-dh.com
 dev59.com
 devashen.com
 devask.net
-devblogs.microsoft.com
 devclub.cc
 devedu.net
 develenv.com
 developer.htcvive.com
-developer.microsoft.com
 developer.vive.com
 developers.pub
 develpress.com
@@ -31697,7 +31690,6 @@ docn.net
 docodgroup.com
 docoi.cc
 docpe.com
-docs.microsoft.com
 docs.oracle.com
 docschina.org
 docshare.org
@@ -31753,7 +31745,6 @@ dogmr.com
 dogwhere.com
 dogyun.com
 doh.plus
-doh.pub
 dohai.com
 dohia.com
 dohuo.com
@@ -32205,9 +32196,7 @@ downke.com
 downkr.com
 downkuai.com
 download-cn.msi.com
-download.microsoft.com
 download.msi.com
-download.visualstudio.microsoft.com
 download.windowsupdate.com
 downloads.ltd
 downok.com
@@ -37968,7 +37957,6 @@ fs-czx.com
 fs-eliza.com
 fs-qiyun.com
 fs-yld.net
-fs.microsoft.com
 fs0757.com
 fs121.com
 fs1982.com
@@ -41980,7 +41968,6 @@ gsmuban.com
 gsmxjy.com
 gsnytz.com
 gsp11-cn.ls.apple.com
-gsp12-cn.ls.apple.com
 gspaceteam.com
 gspst.com
 gspt.com
@@ -65080,7 +65067,6 @@ leapmie.com
 leapmmw.com
 leapmotor.com
 learn-quantum.com
-learn.microsoft.com
 learndiary.com
 learnfuture.com
 learning-archive.org
@@ -73116,7 +73102,6 @@ myunke.com
 myunying.com
 myusmile.online
 myvipsalon.com
-myvs.download.prss.microsoft.com
 myvsoncloud.com
 mywakao.com
 mywayboo.net
@@ -76479,7 +76464,6 @@ oemhouse.com
 oemnew.com
 oempromo.com
 oemresource.com
-oemsoc.download.prss.microsoft.com
 oemsocuat.download.prss.microsoft.com
 oemssl.cn.cdn.cloudflare.net
 oeob.net
@@ -76507,7 +76491,6 @@ officeaid.com
 officeaid02.com
 officebai.com
 officebay.net
-officecdn.microsoft.com
 officectrl.com
 officemkt.download.prss.microsoft.com
 officemktuat.download.prss.microsoft.com
@@ -80778,7 +80761,6 @@ qianzhengdaiban.com
 qianzhou.shop
 qianzhu8.com
 qianzhuvisa.com
-qiao-cn.com
 qiao88.com
 qiaobo.net
 qiaobocnc.com
@@ -86291,7 +86273,6 @@ sdwtd.com
 sdwtqqysj.com
 sdwtqx.com
 sdwtyy.com
-sdx.microsoft.com
 sdxawy.com
 sdxgty.com
 sdxhce.com
@@ -90763,7 +90744,6 @@ softrobottech.com
 softscdn.com
 softsz.com
 softtest.com
-software.download.prss.microsoft.com
 softwarechn.com
 softwarecn.com
 softwarekeyclub.com
@@ -91865,7 +91845,6 @@ storcezon.com
 store12.com
 storeapi.net
 storecorefulfillment.download.prss.microsoft.com
-storeedgefd.dsx.mp.microsoft.com
 stork-games.com
 storkapp.me
 stormorai.com
@@ -100758,7 +100737,6 @@ vsaol.com
 vsbclub.com
 vsbuys.com
 vscenevideo.com
-vscode.download.prss.microsoft.com
 vscops.com
 vsean.net
 vsearch.club
@@ -100896,7 +100874,6 @@ vyin.com
 vynior.com
 vysj.com
 vyuan8.com
-vz.download.prss.microsoft.com
 vz41.com
 vzan.cc
 vzan.com
@@ -103120,7 +103097,6 @@ whnewcando.com
 whnfc.com
 who.cx
 who2o.com
-whoami.akamai.net
 whocool.com
 whoisreminder.net
 whoisspy.ai
@@ -104435,8 +104411,6 @@ wscloudvpn.com
 wsclsb.net
 wscn.net
 wscoder.com
-wscont1.apps.microsoft.com
-wscont2.apps.microsoft.com
 wscp.shop
 wscrm.net
 wscso.com
@@ -105000,7 +104974,6 @@ www-4466666.com
 www-666789.com
 www-76244.com
 www.adobe.com
-www.amd.com
 www.cg
 www.com.my
 www.dell-brand.com
@@ -105010,7 +104983,6 @@ www.gov.mo
 www.htc.com
 www.htcsense.com
 www.laecloud.com
-www.microsoft.com
 www.nike.com
 www.redhat.com
 www.samsung.com

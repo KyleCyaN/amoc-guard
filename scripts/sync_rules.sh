@@ -32,7 +32,14 @@ done
 
 for f in "$TMP_DIR/upstream/mosdns"/*.txt; do
     [ -f "$f" ] || continue
-    tr -d '\r' < "$f" > "$REPO_ROOT/rules/mosdns/$(basename "$f")"
+    base="$(basename "$f")"
+    case "$base" in
+        Netflix.txt|Telegram.txt)
+            echo "[amoc-guard] Skipping mosdns/$base (handled by OpenClash Fake-IP)"
+            continue
+            ;;
+    esac
+    tr -d '\r' < "$f" > "$REPO_ROOT/rules/mosdns/$base"
 done
 
 echo "[amoc-guard] Rules synced into $REPO_ROOT/rules/{clash/*.yaml,mosdns/*.txt}"

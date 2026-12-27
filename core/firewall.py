@@ -150,6 +150,7 @@ def sets():
         (SET_CN6, C['plugin_cn6_set'], True, [
             pathlib.Path(C['setup_cn6']),
             oc_dir / 'china_ip6_route.list',
+            ROOT / 'cn4-fallback.txt',
         ]),
     ]
     for dst, plugin, is_v6, candidates in cn_sources:
