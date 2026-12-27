@@ -1,0 +1,12 @@
+# Example /etc/config/amoc-guard
+# Only set options you want to override; everything else is auto-discovered dynamically.
+
+config amoc-guard 'main'
+	option root '/etc/amoc-guard'
+	# Optional explicit overrides (leave commented for automatic live discovery):
+	# option mark '0x162'
+	# option table_id '354'
+	# option block_client_doh '1'
+	# option client_doh_block_ips '223.5.5.5,223.6.6.6,1.12.12.12,120.53.53.53'
+	# option disable_udp_quic '1'
+	# option watch_interval '5'

@@ -1,0 +1,17 @@
+rules:
+  # Block WebRTC / STUN IP discovery across all subscriptions (built-in targets only)
+  - DOMAIN-KEYWORD,stun,REJECT
+  - DST-PORT,3478,REJECT
+  - DST-PORT,5349,REJECT
+  - DST-PORT,19302,REJECT
+  # Block client DoH / Apple Private Relay bypass probes
+  - DOMAIN-SUFFIX,mask.icloud.com,REJECT
+  - DOMAIN-SUFFIX,mask-h2.icloud.com,REJECT
+  - DOMAIN-SUFFIX,use-application-dns.net,REJECT
+  - DOMAIN-SUFFIX,_dns.resolver.arpa,REJECT
+  # Keep mainland China iCloud direct (CN IPs)
+  - DOMAIN-SUFFIX,icloud.com.cn,DIRECT
+  - DOMAIN-SUFFIX,icloud-content.com.cn,DIRECT
+  - DOMAIN-SUFFIX,apple-icloud.cn,DIRECT
+  - DOMAIN-SUFFIX,icloud-apple.cn,DIRECT
+  - DOMAIN-SUFFIX,icloud.net.cn,DIRECT

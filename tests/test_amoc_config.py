@@ -1,0 +1,238 @@
+#!/usr/bin/python3
+"""Generic offline unit tests for amoc-guard core logic and zero-hardcode invariants.
+
+Runs on any platform (Linux/OpenWrt/macOS/Windows) using mocked UCI/system state,
+with zero environment-specific or personal literals anywhere in the test suite.
+"""
+import importlib
+import json
+import pathlib
+import re
+import struct
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / 'core'))
+sys.path.insert(0, str(REPO_ROOT / 'scripts'))
+
+import amoc_config  # noqa: E402
+import configure_stack  # noqa: E402
+
+
+class TestDnsAndUriParsing(unittest.TestCase):
+    def test_parse_dns_endpoint_schemes(self):
+        self.assertEqual(
+            amoc_config.parse_dns_endpoint('https://203.0.113.10/dns-query'),
+            [{'ip': '203.0.113.10', 'family': 4, 'proto': 'tcp', 'port': 443,
+              'url': 'https://203.0.113.10/dns-query'}],
+        )
+        self.assertEqual(
+            amoc_config.parse_dns_endpoint('https://203.0.113.10:8443/dns-query#TAG'),
+            [{'ip': '203.0.113.10', 'family': 4, 'proto': 'tcp', 'port': 8443,
+              'url': 'https://203.0.113.10:8443/dns-query'}],
+        )
+        self.assertEqual(
+            amoc_config.parse_dns_endpoint('h3://203.0.113.10/dns-query'),
+            [{'ip': '203.0.113.10', 'family': 4, 'proto': 'udp', 'port': 443, 'url': None}],
+        )
+        self.assertEqual(
+            amoc_config.parse_dns_endpoint('tls://203.0.113.10:8853'),
+            [{'ip': '203.0.113.10', 'family': 4, 'proto': 'tcp', 'port': 8853, 'url': None}],
+        )
+        self.assertEqual(
+            amoc_config.parse_dns_endpoint('quic://203.0.113.10'),
+            [{'ip': '203.0.113.10', 'family': 4, 'proto': 'udp', 'port': 853, 'url': None}],
+        )
+        self.assertEqual(
+            amoc_config.parse_dns_endpoint('https://[2001:db8::53]/dns-query'),
+            [{'ip': '2001:db8::53', 'family': 6, 'proto': 'tcp', 'port': 443,
+              'url': 'https://[2001:db8::53]/dns-query'}],
+        )
+
+    def test_parse_dns_endpoint_filters_domains_and_loopback(self):
+        self.assertEqual(amoc_config.parse_dns_endpoint('https://dns.example.test/dns-query'), [])
+        self.assertEqual(amoc_config.parse_dns_endpoint('127.0.0.1:5335'), [])
+        self.assertEqual(amoc_config.parse_dns_endpoint('::1'), [])
+        self.assertEqual(amoc_config.parse_dns_endpoint('0.0.0.0'), [])
+
+    def test_parse_doh_for_openclash(self):
+        self.assertEqual(
+            configure_stack.parse_doh_for_openclash('https://203.0.113.10/dns-query'),
+            ('https', '203.0.113.10/dns-query', ''),
+        )
+        self.assertEqual(
+            configure_stack.parse_doh_for_openclash('https://203.0.113.10:8443/dns-query'),
+            ('https', '203.0.113.10/dns-query', '8443'),
+        )
+        self.assertEqual(
+            configure_stack.parse_doh_for_openclash('https://[2001:db8::53]/dns-query'),
+            ('https', '[2001:db8::53]/dns-query', ''),
+        )
+
+
+class TestDynamicDiscovery(unittest.TestCase):
+    def test_discover_dns_upstreams_from_mocked_uci(self):
+        fake_uci = {
+            'mosdns.config.custom_local_dns': '1',
+            'mosdns.config.local_dns': 'https://203.0.113.10/dns-query https://198.51.100.20/dns-query',
+        }
+        fake_oc_show = '\n'.join([
+            "openclash.@dns_servers[0].enabled='1'",
+            "openclash.@dns_servers[0].group='default'",
+            "openclash.@dns_servers[0].type='https'",
+            "openclash.@dns_servers[0].ip='203.0.113.10/dns-query'",
+            "openclash.@dns_servers[0].http3='1'",
+            "openclash.@dns_servers[1].enabled='0'",
+            "openclash.@dns_servers[1].group='default'",
+            "openclash.@dns_servers[1].type='udp'",
+            "openclash.@dns_servers[1].ip='198.51.100.99'",
+            "openclash.@dns_servers[2].enabled='1'",
+            "openclash.@dns_servers[2].group='nameserver'",
+            "openclash.@dns_servers[2].type='https'",
+            "openclash.@dns_servers[2].ip='192.0.2.53/dns-query'",
+        ])
+        with mock.patch.object(amoc_config, 'uci_get', side_effect=lambda k: fake_uci.get(k, '')), \
+             mock.patch.object(amoc_config, '_run', return_value=mock.Mock(stdout=fake_oc_show, returncode=0)):
+            ups = amoc_config.discover_dns_upstreams()
+
+        # Deduplicated domestic TCP 443 + http3 UDP 443; disabled & overseas nameserver excluded
+        keys = [(u['ip'], u['proto'], u['port']) for u in ups]
+        self.assertEqual(keys, [
+            ('203.0.113.10', 'tcp', 443),
+            ('198.51.100.20', 'tcp', 443),
+            ('203.0.113.10', 'udp', 443),
+        ])
+
+
+class TestDnsWireAndPortRanges(unittest.TestCase):
+    def _load_module_with_mock_cfg(self, mod_name, cfg_dict):
+        extra = {} if 'fcntl' in sys.modules else {'fcntl': mock.MagicMock()}
+        with mock.patch.dict(sys.modules, extra), \
+             mock.patch.object(amoc_config, 'cfg', return_value=cfg_dict):
+            if mod_name in sys.modules:
+                return importlib.reload(sys.modules[mod_name])
+            return importlib.import_module(mod_name)
+
+    def test_port_ranges_and_dns_wire(self):
+        fake_cfg = dict(amoc_config.DEFAULTS)
+        sync_mod = self._load_module_with_mock_cfg('adaptive_sync', fake_cfg)
+        common_mod = self._load_module_with_mock_cfg('adaptive_common', fake_cfg)
+
+        self.assertEqual(
+            sync_mod.port_ranges({'port': 443, 'ports': '50000-60000,443,8443'}),
+            [(443, 443), (50000, 60000), (8443, 8443)],
+        )
+
+        # Build a mock DNS response containing one fake-ip (198.18.0.5) and one global IP (93.184.216.34)
+        q = sync_mod.build_dns_wire('example.com', 1)
+        header = struct.pack('!6H', 1873, 0x8180, 1, 2, 0, 0)
+        question = q[12:]
+        ans_fake = b'\xc0\x0c' + struct.pack('!HHIH', 1, 1, 1, 4) + bytes([198, 18, 0, 5])
+        ans_real = b'\xc0\x0c' + struct.pack('!HHIH', 1, 1, 60, 4) + bytes([93, 184, 216, 34])
+        ips = common_mod.addresses(header + question + ans_fake + ans_real)
+        self.assertEqual(ips, ['93.184.216.34'])
+
+
+class TestNftGuardGeneration(unittest.TestCase):
+    def test_nft_guard_strict_allowlist_and_syntax(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = pathlib.Path(tmp)
+            policy_file = tmp_path / 'policy.json'
+            policy_file.write_text(json.dumps({
+                'endpoints': [
+                    {'ip': '203.0.113.1', 'protocol': 'tcp', 'port': 443, 'port_end': 443},
+                    {'ip': '203.0.113.2', 'protocol': 'udp', 'port': 50000, 'port_end': 60000},
+                    {'ip': '2001:db8::9', 'protocol': 'tcp', 'port': 8443, 'port_end': 8443},
+                ]
+            }), encoding='utf-8')
+            fake_cfg = dict(amoc_config.DEFAULTS)
+            fake_cfg.update({
+                'root': str(tmp_path),
+                'policy_file': str(policy_file),
+                'set_cn4': 'amoc_cn4',
+                'set_cn6': 'amoc_cn6',
+                'lan_cidr4': ['192.0.2.0/24'],
+                'lan_cidr6': ['2001:db8:1::/64'],
+                'dns_upstreams': [
+                    {'ip': '198.51.100.1', 'family': 4, 'proto': 'tcp', 'port': 443, 'url': 'https://198.51.100.1/dns-query'},
+                ],
+                'client_doh_block_v4': ['198.51.100.1'],
+                'client_doh_block_v6': [],
+            })
+            with mock.patch.object(amoc_config, 'cfg', return_value=fake_cfg):
+                nft_mod = importlib.reload(sys.modules['nft_guard']) if 'nft_guard' in sys.modules else importlib.import_module('nft_guard')
+                with mock.patch.object(nft_mod, 'members', side_effect=lambda name: ['198.51.100.0/24'] if name == 'amoc_cn4' else ['2001:db8:2::/48']):
+                    rules = nft_mod.build()
+
+            # Valid nftables interval syntax (separate auto-merge statement)
+            self.assertIn('flags interval; auto-merge;', rules)
+            self.assertNotIn('flags interval, auto-merge', rules)
+            # Dynamic TCP/UDP/IPv6 + port range endpoints present
+            self.assertIn('203.0.113.1 . 443', rules)
+            self.assertIn('203.0.113.2 . 50000-60000', rules)
+            self.assertIn('2001:db8::9 . 8443', rules)
+            # Strict core chain: NO unconditional skgid accept bypass
+            self.assertNotRegex(rules, r'meta skgid \d+ counter accept')
+            # Public IPv6 inbound default-DROP & LAN DoH bypass block present
+            self.assertIn('chain input_guard {', rules)
+            self.assertIn('meta nfproto ipv6 counter drop', rules)
+            self.assertIn('ip daddr @doh_block4 meta l4proto { tcp, udp } th dport 443 counter reject', rules)
+
+
+class TestGenericZeroHardcodeInvariants(unittest.TestCase):
+    def test_no_mac_addresses_in_repo(self):
+        mac_re = re.compile(r'\b[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}\b')
+        for sub in ('core', 'scripts', 'hooks', 'templates'):
+            for path in (REPO_ROOT / sub).rglob('*'):
+                if not path.is_file() or '__pycache__' in path.parts or path.suffix == '.pyc':
+                    continue
+                txt = path.read_text(encoding='utf-8')
+                self.assertIsNone(mac_re.search(txt), f'Found hardcoded MAC address in {path}')
+
+    def test_no_private_host_ips_or_global_ipv6_in_core_hooks_templates(self):
+        # Match RFC1918 host IPs (non-zero last octet) and global unicast IPv6 (2xxx:/3xxx:)
+        rfc1918_host_re = re.compile(r'\b(?:192\.168\.\d+\.(?:[1-9]\d{0,2})|10\.\d+\.\d+\.(?:[1-9]\d{0,2}))\b')
+        global_v6_re = re.compile(r'\b[23][0-9a-fA-F]{3}:[0-9a-fA-F:]+\b')
+        for sub in ('core', 'hooks', 'templates'):
+            for path in (REPO_ROOT / sub).rglob('*'):
+                if not path.is_file() or '__pycache__' in path.parts or path.suffix == '.pyc':
+                    continue
+                txt = path.read_text(encoding='utf-8')
+                self.assertIsNone(rfc1918_host_re.search(txt), f'Found hardcoded LAN host IP in {path}')
+                self.assertIsNone(global_v6_re.search(txt), f'Found hardcoded global IPv6 in {path}')
+
+    def test_core_modules_do_not_embed_ipv4_literals_outside_config(self):
+        ip_re = re.compile(r'\b(?:\d{1,3}\.){3}\d{1,3}\b')
+        allowed_loopback = {'127.0.0.1', '127.0.0.0', '0.0.0.0'}
+        for name in ('adaptive_common.py', 'adaptive_sync.py', 'nft_guard.py', 'firewall.py', 'service.py', 'rollback.py'):
+            txt = (REPO_ROOT / 'core' / name).read_text(encoding='utf-8')
+            found = set(ip_re.findall(txt)) - allowed_loopback
+            self.assertEqual(found, set(), f'Unexpected IP literal(s) {found} in core/{name}')
+
+    def test_custom_rules_template_uses_builtin_targets_only(self):
+        builtin_targets = {'DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE'}
+        tpl = (REPO_ROOT / 'templates' / 'openclash_custom_rules.list').read_text(encoding='utf-8')
+        for line in tpl.splitlines():
+            s = line.strip()
+            if not s.startswith('- '):
+                continue
+            target = s[2:].split(',')[-1].strip()
+            self.assertIn(target, builtin_targets, f'Subscription-specific group target {target!r} in template')
+
+    def test_all_shell_and_python_files_use_lf_only(self):
+        for path in REPO_ROOT.rglob('*'):
+            if not path.is_file() or '__pycache__' in path.parts or '.git' in path.parts or '.idea' in path.parts:
+                continue
+            if path.suffix not in ('.py', '.sh', '.init', '.hotplug', '.conf', '.list', '.yaml', '.txt', ''):
+                continue
+            if path.name in ('LICENSE', 'README.md'):
+                continue
+            raw = path.read_bytes()
+            self.assertNotIn(b'\r\n', raw, f'CRLF found in {path} (OpenWrt requires LF)')
+
+
+if __name__ == '__main__':
+    unittest.main()

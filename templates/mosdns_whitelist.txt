@@ -1,0 +1,5 @@
+domain:icloud.com.cn
+domain:icloud-content.com.cn
+domain:apple-icloud.cn
+domain:icloud-apple.cn
+domain:icloud.net.cn

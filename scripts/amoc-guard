@@ -1,0 +1,65 @@
+#!/bin/sh
+# Unified CLI entrypoint for amoc-guard (installed to /usr/bin/amoc-guard)
+set -e
+
+ROOT="$(uci -q get amoc-guard.@amoc-guard[0].root 2>/dev/null || uci -q get amoc-guard.main.root 2>/dev/null || true)"
+[ -n "$ROOT" ] || ROOT="/etc/amoc-guard"
+
+usage() {
+    cat << 'EOF'
+Usage: amoc-guard <command> [args...]
+
+Commands:
+  audit                 Verify UCI registrations, hooks, hotplug, and zero-hardcode discovery
+  status                Show service state, active nftables/iptables chains, and counters
+  sync [--refresh]      Resolve OpenClash proxy nodes via encrypted DoH and sync firewall if drifted
+  apply                 Re-apply nftables + iptables/ip6tables fail-closed TPROXY rules
+  verify [--pcap-check] Run end-to-end DNS, egress, ICMP, QUIC, and anti-leak verification
+  dump [--json]         Dump all dynamically discovered amoc-guard configuration keys
+  rollback [dir]        Flush owned rules and restore timestamped configuration backup
+EOF
+}
+
+cmd="${1:-}"
+[ -n "$cmd" ] || { usage; exit 1; }
+shift
+
+case "$cmd" in
+    audit)
+        exec python3 "$ROOT/amoc_config.py" --audit
+        ;;
+    dump)
+        exec python3 "$ROOT/amoc_config.py" "$@"
+        ;;
+    sync)
+        exec python3 "$ROOT/adaptive_sync.py" --apply "$@"
+        ;;
+    apply)
+        exec python3 "$ROOT/firewall.py" --refresh-sets "$@"
+        ;;
+    verify)
+        exec python3 "$ROOT/verify.py" "$@"
+        ;;
+    rollback)
+        exec python3 "$ROOT/rollback.py" "$@"
+        ;;
+    status)
+        TBL="$(python3 "$ROOT/amoc_config.py" --get nft_table)"
+        PRE="$(python3 "$ROOT/amoc_config.py" --get chain_prefix)"
+        echo "=== amoc-guard root: $ROOT ==="
+        python3 "$ROOT/amoc_config.py" --audit || true
+        echo "=== nftables table inet $TBL (core & input_guard) ==="
+        nft list chain inet "$TBL" core 2>/dev/null || echo "(nft table not loaded)"
+        nft list chain inet "$TBL" input_guard 2>/dev/null || true
+        echo "=== iptables ${PRE}PRE4 ==="
+        iptables -t mangle -L "${PRE}PRE4" -n -v 2>/dev/null || echo "(chain not loaded)"
+        ;;
+    -h|--help|help)
+        usage
+        ;;
+    *)
+        echo "Unknown command: $cmd" >&2
+        usage >&2
+        exit 1
+        ;;
+esac

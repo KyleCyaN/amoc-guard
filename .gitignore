@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+*.log
+*.ipset
+*.nft
+policy.json
+adaptive-cache.json
+adaptive_runtime.json
+.DS_Store
+Thumbs.db
+.idea/

@@ -1,0 +1,22 @@
+# Domains frequently misclassified into geosite:cn or used for DNS leak tests.
+# Sent to remote encrypted DNS (OpenClash Fake-IP) ahead of geosite:cn.
+domain:whoami.akamai.net
+domain:akamai.net
+domain:akamaized.net
+domain:apple.com
+domain:icloud.com
+domain:icloud-content.com
+domain:google.com
+domain:googleapis.com
+domain:gstatic.com
+domain:googleusercontent.com
+domain:gvt1.com
+domain:gvt2.com
+domain:anthropic.com
+domain:claude.ai
+domain:claude.com
+domain:openai.com
+domain:microsoft.com
+domain:windowsupdate.com
+domain:bing.com
+domain:live.com
