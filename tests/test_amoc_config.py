@@ -472,6 +472,63 @@ class TestCrossArchPortability(unittest.TestCase):
         ):
             self.assertIn(expected, uci_sets)
 
+    def test_default_cn_doh_uses_alidns_dual_ip_without_dnspod_429(self):
+        install_sh = (REPO_ROOT / 'install.sh').read_text(encoding='utf-8')
+        cfg_py = (REPO_ROOT / 'scripts' / 'configure_stack.py').read_text(encoding='utf-8')
+        expected = 'https://223.5.5.5/dns-query,https://223.6.6.6/dns-query'
+        self.assertIn(f'CN_DOH="{expected}"', install_sh)
+        self.assertIn(f"default='{expected}'", cfg_py)
+        self.assertNotIn('1.12.12.12', install_sh)
+        self.assertNotIn('1.12.12.12', cfg_py)
+
+    def test_configure_system_firewall_disables_turboacc_and_enables_lan_mtu_fix(self):
+        calls = []
+        def fake_run(argv, check=True, dry=False):
+            calls.append(argv)
+            return mock.Mock(returncode=0, stdout='', stderr='')
+        fake_uci = {
+            'turboacc.config': 'turboacc',
+            'network.lan.gateway': '192.0.2.1',
+        }
+        with mock.patch.object(configure_stack, 'run', side_effect=fake_run), \
+             mock.patch.object(configure_stack, 'uci_get', side_effect=lambda k: fake_uci.get(k, '')), \
+             mock.patch.object(configure_stack, 'find_lan_firewall_zone', return_value='@zone[0]'):
+            configure_stack.configure_system_firewall(True, 'cn-only', dry=False)
+
+        uci_sets = [c[-1] for c in calls if 'set' in c]
+        for expected in (
+            'firewall.@defaults[0].flow_offloading=0',
+            'firewall.@defaults[0].flow_offloading_hw=0',
+            'turboacc.config.sw_flow=0',
+            'turboacc.config.hw_flow=0',
+            'turboacc.config.sfe_flow=0',
+            'firewall.@zone[0].mtu_fix=1',
+            'dhcp.lan.ra=disabled',
+            'dhcp.lan.dhcpv6=disabled',
+            'dhcp.lan.ndp=disabled',
+        ):
+            self.assertIn(expected, uci_sets)
+
+    def test_configure_system_firewall_preserves_lan_ra_on_main_router_or_keep_flag(self):
+        calls_main = []
+        with mock.patch.object(configure_stack, 'run', side_effect=lambda argv, check=True, dry=False: calls_main.append(argv)), \
+             mock.patch.object(configure_stack, 'uci_get', return_value=''), \
+             mock.patch.object(configure_stack, 'find_lan_firewall_zone', return_value='@zone[0]'):
+            configure_stack.configure_system_firewall(True, 'cn-only', dry=False)
+        self.assertFalse(any('dhcp.lan.ra=disabled' in c for c in calls_main))
+
+        calls_keep = []
+        with mock.patch.object(configure_stack, 'run', side_effect=lambda argv, check=True, dry=False: calls_keep.append(argv)), \
+             mock.patch.object(configure_stack, 'uci_get', side_effect=lambda k: '192.0.2.1' if k == 'network.lan.gateway' else ''), \
+             mock.patch.object(configure_stack, 'find_lan_firewall_zone', return_value='@zone[0]'):
+            configure_stack.configure_system_firewall(True, 'cn-only', keep_lan_ra=True, dry=False)
+        self.assertFalse(any('dhcp.lan.ra=disabled' in c for c in calls_keep))
+
+    def test_find_lan_firewall_zone_discovers_named_or_anonymous_zone(self):
+        fw_out = "firewall.@zone[0]=zone\nfirewall.@zone[0].name='wan'\nfirewall.lan_zone=zone\nfirewall.lan_zone.name='lan'\n"
+        with mock.patch.object(configure_stack.subprocess, 'run', return_value=mock.Mock(returncode=0, stdout=fw_out)):
+            self.assertEqual(configure_stack.find_lan_firewall_zone(), 'lan_zone')
+
 
 class TestBundledMosdnsRules(unittest.TestCase):
     def test_mosdns_rules_cleaned_and_valid(self):

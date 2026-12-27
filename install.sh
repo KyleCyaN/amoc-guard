@@ -5,10 +5,12 @@ set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 INSTALL_DIR="/etc/amoc-guard"
 IPV6_MODE="cn-only"
-CN_DOH="https://223.5.5.5/dns-query,https://1.12.12.12/dns-query"
+CN_DOH="https://223.5.5.5/dns-query,https://223.6.6.6/dns-query"
 REMOTE_DOH="https://1.1.1.1/dns-query,https://8.8.8.8/dns-query,https://9.9.9.9/dns-query"
 DISABLE_QUIC="1"
 DISABLE_FLOW_OFFLOAD="1"
+KEEP_LAN_RA="0"
+ENABLE_MTU_FIX="1"
 BLOCK_CLIENT_DOH="1"
 ENABLE_PROXY_AUTH="0"
 ROTATE_DASH_PASS="0"
@@ -28,11 +30,13 @@ Options:
   --install-dir <path>      Install directory (default: /etc/amoc-guard)
   --ipv6-mode <mode>        cn-only (default) | disable | dual-stack
   --cn-doh <urls>           Comma-separated domestic IP-literal DoH URLs
-                            (default: https://223.5.5.5/dns-query,https://1.12.12.12/dns-query)
+                            (default: https://223.5.5.5/dns-query,https://223.6.6.6/dns-query)
   --remote-doh <urls>       Comma-separated overseas IP-literal DoH URLs
                             (default: https://1.1.1.1/dns-query,https://8.8.8.8/dns-query,https://9.9.9.9/dns-query)
   --keep-quic               Do not set OpenClash disable_udp_quic=1
-  --keep-flow-offload       Do not disable firewall flow_offloading
+  --keep-flow-offload       Do not disable firewall/turboacc flow offloading
+  --keep-lan-ra             Do not auto-disable dhcp.lan.ra/dhcpv6 on bypass gateways
+  --no-mtu-fix              Do not enable LAN zone mtu_fix=1 (TCPMSS clamping)
   --no-block-client-doh     Allow LAN clients to connect directly to domestic DoH :443
   --enable-proxy-auth       Enable random strong auth on OpenClash HTTP/SOCKS/Mixed ports
   --rotate-dashboard-pass   Rotate OpenClash dashboard secret to a random 20-char password
@@ -53,6 +57,8 @@ while [ $# -gt 0 ]; do
         --remote-doh)           REMOTE_DOH="$2"; shift 2 ;;
         --keep-quic)            DISABLE_QUIC="0"; shift ;;
         --keep-flow-offload)    DISABLE_FLOW_OFFLOAD="0"; shift ;;
+        --keep-lan-ra)          KEEP_LAN_RA="1"; shift ;;
+        --no-mtu-fix)           ENABLE_MTU_FIX="0"; shift ;;
         --no-block-client-doh)  BLOCK_CLIENT_DOH="0"; shift ;;
         --enable-proxy-auth)    ENABLE_PROXY_AUTH="1"; shift ;;
         --rotate-dashboard-pass) ROTATE_DASH_PASS="1"; shift ;;
@@ -132,6 +138,8 @@ cat << EOF
   Disable QUIC (443) : $DISABLE_QUIC
   Block client DoH   : $BLOCK_CLIENT_DOH
   Disable flowoffload: $DISABLE_FLOW_OFFLOAD
+  LAN zone mtu_fix   : $ENABLE_MTU_FIX
+  Keep LAN IPv6 RA   : $KEEP_LAN_RA
   Enable proxy auth  : $ENABLE_PROXY_AUTH
   Rotate dash pass   : $ROTATE_DASH_PASS
   Configure stack    : $CONFIGURE_STACK
@@ -155,6 +163,8 @@ if [ "$DRY_RUN" = "1" ]; then
         STACK_ARGS="--ipv6-mode $IPV6_MODE --cn-doh $CN_DOH --remote-doh $REMOTE_DOH --templates-dir $SCRIPT_DIR/templates --dry-run"
         [ "$DISABLE_QUIC" = "0" ] && STACK_ARGS="$STACK_ARGS --keep-quic"
         [ "$DISABLE_FLOW_OFFLOAD" = "0" ] && STACK_ARGS="$STACK_ARGS --keep-flow-offload"
+        [ "$KEEP_LAN_RA" = "1" ] && STACK_ARGS="$STACK_ARGS --keep-lan-ra"
+        [ "$ENABLE_MTU_FIX" = "0" ] && STACK_ARGS="$STACK_ARGS --no-mtu-fix"
         [ "$ENABLE_PROXY_AUTH" = "1" ] && STACK_ARGS="$STACK_ARGS --enable-proxy-auth"
         [ "$ROTATE_DASH_PASS" = "1" ] && STACK_ARGS="$STACK_ARGS --rotate-dashboard-pass"
         # shellcheck disable=SC2086
@@ -170,7 +180,7 @@ BACKUP_DIR="$INSTALL_DIR/backups/$TS"
 log "Creating full backup at $BACKUP_DIR..."
 mkdir -p "$BACKUP_DIR/config" "$BACKUP_DIR/mosdns-rule" "$BACKUP_DIR/openclash-custom"
 chmod 700 "$INSTALL_DIR"
-for cfg in openclash mosdns firewall network dhcp amoc-guard; do
+for cfg in openclash mosdns firewall turboacc network dhcp amoc-guard; do
     [ -f "/etc/config/$cfg" ] && cp -a "/etc/config/$cfg" "$BACKUP_DIR/config/"
 done
 AGH_CFG="$(uci -q get AdGuardHome.AdGuardHome.configpath || uci -q get adguardhome.config.config_file || true)"
@@ -287,6 +297,8 @@ if [ "$CONFIGURE_STACK" = "1" ]; then
     STACK_ARGS="--ipv6-mode $IPV6_MODE --cn-doh $CN_DOH --remote-doh $REMOTE_DOH --templates-dir $SCRIPT_DIR/templates"
     [ "$DISABLE_QUIC" = "0" ] && STACK_ARGS="$STACK_ARGS --keep-quic"
     [ "$DISABLE_FLOW_OFFLOAD" = "0" ] && STACK_ARGS="$STACK_ARGS --keep-flow-offload"
+    [ "$KEEP_LAN_RA" = "1" ] && STACK_ARGS="$STACK_ARGS --keep-lan-ra"
+    [ "$ENABLE_MTU_FIX" = "0" ] && STACK_ARGS="$STACK_ARGS --no-mtu-fix"
     [ "$ENABLE_PROXY_AUTH" = "1" ] && STACK_ARGS="$STACK_ARGS --enable-proxy-auth"
     [ "$ROTATE_DASH_PASS" = "1" ] && STACK_ARGS="$STACK_ARGS --rotate-dashboard-pass"
     # shellcheck disable=SC2086
@@ -301,8 +313,9 @@ touch "$INSTALL_DIR/enabled"
 log "Validating nftables syntax before cutover..."
 python3 "$INSTALL_DIR/nft_guard.py" --check
 
-log "Reloading firewall, MosDNS, OpenClash, amoc-guard watchdog, and AdGuardHome..."
+log "Reloading firewall, odhcpd, MosDNS, OpenClash, amoc-guard watchdog, and AdGuardHome..."
 /etc/init.d/firewall reload
+[ -x /etc/init.d/odhcpd ] && (/etc/init.d/odhcpd reload 2>/dev/null || /etc/init.d/odhcpd restart 2>/dev/null || true)
 python3 "$INSTALL_DIR/firewall.py" --refresh-sets
 /etc/init.d/mosdns restart
 /etc/init.d/openclash restart

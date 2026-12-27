@@ -7,10 +7,13 @@ Strictly honors decoupling:
     Never modifies user subscription YAMLs or injects overwrite script hacks.
   - MosDNS: native UCI (`/etc/config/mosdns`) + `/etc/mosdns/rule/{whitelist,greylist}.txt`.
   - AdGuardHome: native `/etc/AdGuardHome.yaml` (via Ruby YAML to avoid extra Python deps).
-  - OpenWrt firewall: native UCI (`firewall.@defaults[0].flow_offloading`).
+  - OpenWrt firewall/network: native UCI (`firewall.@defaults[0].flow_offloading`,
+    `turboacc.config.{sw_flow,hw_flow,sfe_flow}`, LAN zone `mtu_fix`, and bypass-gateway
+    `dhcp.lan.{ra,dhcpv6,ndp}`).
 """
 import argparse
 import pathlib
+import re
 import secrets
 import shutil
 import string
@@ -217,25 +220,62 @@ File.write(path, c.to_yaml)
     run(['ruby', '-e', ruby_code, agh_cfg, mosdns_port])
 
 
-def configure_system_firewall(disable_flow_offload, ipv6_mode, dry=False):
+def find_lan_firewall_zone():
+    """Return the UCI section identifier for the 'lan' firewall zone (e.g. '@zone[0]')."""
+    p = subprocess.run(['uci', '-q', 'show', 'firewall'], capture_output=True, text=True)
+    if p.returncode == 0:
+        for line in p.stdout.splitlines():
+            m = re.match(r"^firewall\.([^.]+)\.name='lan'$", line)
+            if m:
+                return m.group(1)
+    if uci_get('firewall.@zone[0].name') == 'lan':
+        return '@zone[0]'
+    return ''
+
+
+def configure_system_firewall(disable_flow_offload, ipv6_mode, keep_lan_ra=False,
+                              enable_mtu_fix=True, dry=False):
+    fw_changed = False
     if disable_flow_offload:
         run(['uci', 'set', 'firewall.@defaults[0].flow_offloading=0'], dry=dry)
+        run(['uci', '-q', 'set', 'firewall.@defaults[0].flow_offloading_hw=0'], check=False, dry=dry)
+        fw_changed = True
+        if uci_get('turboacc.config'):
+            run(['uci', '-q', 'set', 'turboacc.config.sw_flow=0'], check=False, dry=dry)
+            run(['uci', '-q', 'set', 'turboacc.config.hw_flow=0'], check=False, dry=dry)
+            run(['uci', '-q', 'set', 'turboacc.config.sfe_flow=0'], check=False, dry=dry)
+            run(['uci', 'commit', 'turboacc'], check=False, dry=dry)
+
+    if enable_mtu_fix:
+        lan_zone = find_lan_firewall_zone()
+        if lan_zone:
+            run(['uci', 'set', f'firewall.{lan_zone}.mtu_fix=1'], dry=dry)
+            fw_changed = True
+
+    if fw_changed:
         run(['uci', 'commit', 'firewall'], dry=dry)
-    if ipv6_mode == 'disable':
+
+    # Disable LAN IPv6 RA/DHCPv6 when IPv6 is disabled OR when running as a bypass gateway
+    # (network.lan.gateway is set, meaning the upstream main router already advertises RA).
+    is_bypass_gw = bool(uci_get('network.lan.gateway'))
+    if ipv6_mode == 'disable' or (is_bypass_gw and not keep_lan_ra):
         run(['uci', '-q', 'set', 'dhcp.lan.ra=disabled'], check=False, dry=dry)
         run(['uci', '-q', 'set', 'dhcp.lan.dhcpv6=disabled'], check=False, dry=dry)
-        run(['uci', 'commit', 'dhcp'], dry=dry)
+        run(['uci', '-q', 'set', 'dhcp.lan.ndp=disabled'], check=False, dry=dry)
+        run(['uci', 'commit', 'dhcp'], check=False, dry=dry)
 
 
 def main():
     p = argparse.ArgumentParser(description='Configure AdGuardHome + MosDNS + OpenClash natively for amoc-guard.')
     p.add_argument('--ipv6-mode', choices=('cn-only', 'disable', 'dual-stack'), default='cn-only')
-    p.add_argument('--cn-doh', default='https://223.5.5.5/dns-query,https://1.12.12.12/dns-query')
+    p.add_argument('--cn-doh', default='https://223.5.5.5/dns-query,https://223.6.6.6/dns-query')
     p.add_argument('--remote-doh', default='https://1.1.1.1/dns-query,https://8.8.8.8/dns-query,https://9.9.9.9/dns-query')
     p.add_argument('--disable-quic', action='store_true', default=True)
     p.add_argument('--keep-quic', dest='disable_quic', action='store_false')
     p.add_argument('--disable-flow-offload', action='store_true', default=True)
     p.add_argument('--keep-flow-offload', dest='disable_flow_offload', action='store_false')
+    p.add_argument('--keep-lan-ra', action='store_true', default=False)
+    p.add_argument('--no-mtu-fix', dest='enable_mtu_fix', action='store_false', default=True)
     p.add_argument('--enable-proxy-auth', action='store_true', default=False)
     p.add_argument('--rotate-dashboard-pass', action='store_true', default=False)
     p.add_argument('--templates-dir', required=True)
@@ -252,7 +292,10 @@ def main():
         args.enable_proxy_auth, args.rotate_dashboard_pass, tpl, args.dry_run,
     )
     configure_adguardhome(args.dry_run)
-    configure_system_firewall(args.disable_flow_offload, args.ipv6_mode, args.dry_run)
+    configure_system_firewall(
+        args.disable_flow_offload, args.ipv6_mode,
+        keep_lan_ra=args.keep_lan_ra, enable_mtu_fix=args.enable_mtu_fix, dry=args.dry_run,
+    )
 
     for k, v in creds.items():
         print(f'CREDENTIAL_{k.upper()}={v}')

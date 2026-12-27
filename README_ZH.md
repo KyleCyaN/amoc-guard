@@ -178,10 +178,12 @@ cd /tmp/amoc-guard
 | :--- | :--- | :--- |
 | `--install-dir <路径>` | `/etc/amoc-guard` | 运行时安装目录 |
 | `--ipv6-mode <模式>` | `cn-only` | IPv6 策略：`cn-only` / `disable` / `dual-stack` |
-| `--cn-doh <URLs>` | `https://223.5.5.5/dns-query,https://1.12.12.12/dns-query` | 逗号分隔的国内纯 IP DoH 地址 |
+| `--cn-doh <URLs>` | `https://223.5.5.5/dns-query,https://223.6.6.6/dns-query` | 逗号分隔的国内纯 IP DoH 地址（默认阿里双 IP DoH，规避 DNSPod `1.12.12.12` HTTP 429 限流） |
 | `--remote-doh <URLs>` | `https://1.1.1.1/dns-query,https://8.8.8.8/dns-query,https://9.9.9.9/dns-query` | 逗号分隔的海外纯 IP DoH 地址 |
 | `--keep-quic` | 关闭（默认拦截 QUIC） | 不设置 OpenClash `disable_udp_quic=1` |
-| `--keep-flow-offload` | 关闭（默认关闭流卸载） | 不关闭防火墙 `flow_offloading` |
+| `--keep-flow-offload` | 关闭（默认关闭防火墙与 TurboACC 流卸载） | 不关闭防火墙及 `turboacc` 流卸载 |
+| `--keep-lan-ra` | 关闭（旁路由默认自动禁用） | 旁路由检测到 `network.lan.gateway` 时不自动禁用 `dhcp.lan.{ra,dhcpv6,ndp}` |
+| `--no-mtu-fix` | 关闭（默认开启 LAN 区域 `mtu_fix=1`） | 不自动为 LAN 防火墙区域开启 `mtu_fix=1`（PPPoE MTU 1492 TCPMSS 钳制） |
 | `--no-block-client-doh` | 关闭（默认拦截） | 允许局域网终端直连国内 DoH `:443` |
 | `--enable-proxy-auth` | 关闭 | 为 OpenClash HTTP/SOCKS/Mixed 端口开启 20 位强随机认证 |
 | `--rotate-dashboard-pass` | 关闭 | 轮换 OpenClash 面板密钥为 20 位强随机密码 |
@@ -352,6 +354,14 @@ RULES_REPO_URL="https://github.com/<owner>/<repo>.git" ./scripts/sync_rules.sh
   - 执行 `amoc-guard status` 查看 `inet amoc_guard`（`core`、`input_guard`）及 `AMOC_PRE4` 的实时包计数器；执行 `amoc-guard dump --json` 检查动态探测到的 `dns_upstreams`、`lan_cidr4`、`lan_cidr6` 与 `clash_gid`。
 - **问：在 `cn-only` 模式下 Windows 显示 `IPv6 连接：无 Internet 访问` 正常吗？**
   - 正常。Windows 联网检测会请求海外域名 `ipv6.msftconnecttest.com`，该域名在 `cn-only` 模式下被刻意屏蔽 AAAA 记录以防止海外 IPv6 泄露，国内 IPv6 访问不受任何影响。
+- **问：旁路由模式下国内网页打开缓慢、资源加载失败或偶发 `ERR_NETWORK_CHANGED` 怎么办？**
+  - 优先排查以下四项（前三项已集成至新版 `install.sh` 与 `amoc-guard verify` 自动处理）：
+    1. **双路由 IPv6 RA 冲突**：主路由已开启 IPv6 RA 时，OpenWrt 旁路由必须关闭 `dhcp.lan.ra`，否则两台路由每数秒抢发 RA 会导致 Windows `Event 4004` 网络抖动及浏览器 `ERR_NETWORK_CHANGED`。
+    2. **PPPoE MTU 1492 黑洞**：确保 OpenWrt 防火墙 `lan` 区域开启 `mtu_fix=1` 进行 TCPMSS 钳制。
+    3. **国内 DoH 限流（HTTP 429）**：避免使用 DNSPod `1.12.12.12`（并发高时易返回 429），改用阿里双 IP DoH `223.5.5.5` + `223.6.6.6`。
+    4. **终端杀软 HTTPS 扫描**：例如卡巴斯基开启「扫描加密连接」会对所有 TLS 连接做本地 MITM 重签并注入 `main.js`/`longpooling`，明显拖慢国内及海外页面加载。
+- **问：开启 `disable_udp_quic=1` 后浏览器打开 YouTube/Google 存在短暂卡顿？**
+  - `mangle` 链只能对 Fake-IP UDP/443 做静默 `DROP`，Edge/Chrome 默认先尝试 HTTP/3 再回退 TCP/HTTP2。可在浏览器地址栏将 `edge://flags/#enable-quic`（或 `chrome://flags/#enable-quic`）设为 `Disabled` 消除回退等待。
 
 ---
 
@@ -405,7 +415,7 @@ amoc-guard/
 │   └── amoc-guard.init              # /etc/init.d/amoc-guard procd 服务脚本
 ├── templates/                       # 订阅无关的自定义规则、嗅探器、sysctl 与 UCI 模板
 └── tests/
-    └── test_amoc_config.py          # 跨平台离线单元测试套件（20 项）
+    └── test_amoc_config.py          # 跨平台离线单元测试套件（26 项）
 ```
 
 可在 Linux、macOS、Windows 或 OpenWrt 上直接运行离线单元测试：

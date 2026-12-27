@@ -3,6 +3,7 @@
 import argparse
 import ipaddress
 import pathlib
+import re
 import shutil
 import socket
 import struct
@@ -84,14 +85,35 @@ def main():
     ipt6_ok = (run(['ip6tables', '-t', 'mangle', '-C', 'PREROUTING', '-j', pre + 'PRE6']).returncode == 0) if ipv6_ok else True
     report('tproxy-hooks', ipt4_ok and ipt6_ok, f'{pre}PRE4' + (f' + {pre}PRE6' if ipv6_ok else ' (ipv4-only)'))
 
-    # 3. No FLOWOFFLOAD (both iptables and fw4 nftables) & no stray utun
+    # 3. No FLOWOFFLOAD (iptables, fw4 nftables, UCI firewall & turboacc) & no stray utun
     fo_ipt = run(['iptables', '-S', 'FORWARD']).stdout.count('FLOWOFFLOAD')
     fo_nft = run(['nft', 'list', 'flowtables']).stdout.count('flowtable ')
     fo_uci = run(['uci', '-q', 'get', 'firewall.@defaults[0].flow_offloading']).stdout.strip()
-    report('no-flow-offload', fo_ipt == 0 and fo_nft == 0 and fo_uci != '1',
-           f'iptables={fo_ipt} nft_flowtables={fo_nft} uci={fo_uci or "0"}')
+    ta_sw = run(['uci', '-q', 'get', 'turboacc.config.sw_flow']).stdout.strip()
+    ta_hw = run(['uci', '-q', 'get', 'turboacc.config.hw_flow']).stdout.strip()
+    ta_sfe = run(['uci', '-q', 'get', 'turboacc.config.sfe_flow']).stdout.strip()
+    ta_ok = (ta_sw != '1' and ta_hw != '1' and ta_sfe != '1')
+    report('no-flow-offload', fo_ipt == 0 and fo_nft == 0 and fo_uci != '1' and ta_ok,
+           f'iptables={fo_ipt} nft_flowtables={fo_nft} uci={fo_uci or "0"} turboacc={ta_sw or "0"}/{ta_hw or "0"}/{ta_sfe or "0"}')
     utun_gone = run(['ip', 'link', 'show', 'utun']).returncode != 0
     report('no-utun-conflict', utun_gone, 'pure TPROXY mode')
+
+    # 3b. Bypass-gateway hygiene: prevent dual IPv6 RA storms and PPPoE PMTU blackholes
+    lan_gw = run(['uci', '-q', 'get', 'network.lan.gateway']).stdout.strip()
+    if lan_gw:
+        lan_ra = run(['uci', '-q', 'get', 'dhcp.lan.ra']).stdout.strip()
+        report('no-dual-ra-conflict', lan_ra in ('', 'disabled'),
+               f'bypass-gw={lan_gw} dhcp.lan.ra={lan_ra or "unset"}')
+        fw_show = run(['uci', '-q', 'show', 'firewall']).stdout
+        lan_zone = ''
+        for line in fw_show.splitlines():
+            m = re.match(r"^firewall\.([^.]+)\.name='lan'$", line)
+            if m:
+                lan_zone = m.group(1)
+                break
+        if lan_zone:
+            mtu_fix = run(['uci', '-q', 'get', f'firewall.{lan_zone}.mtu_fix']).stdout.strip()
+            report('lan-mtu-fix', mtu_fix == '1', f'firewall.{lan_zone}.mtu_fix={mtu_fix or "0"}')
 
     # 4. DNS split & IPv6 mode check
     fake4 = ipaddress.ip_network(C['fake4'])

@@ -54,7 +54,7 @@ def restore_backup(backup_dir):
     if not bk.is_dir():
         print('No backup directory found at', bk, file=sys.stderr)
         return False
-    for name in ('openclash', 'mosdns', 'firewall', 'network', 'dhcp'):
+    for name in ('openclash', 'mosdns', 'firewall', 'turboacc', 'network', 'dhcp'):
         src = bk / 'config' / name
         if src.is_file():
             shutil.copy2(src, pathlib.Path('/etc/config') / name)

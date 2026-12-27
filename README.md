@@ -178,10 +178,12 @@ cd /tmp/amoc-guard
 | :--- | :--- | :--- |
 | `--install-dir <path>` | `/etc/amoc-guard` | Target runtime install directory |
 | `--ipv6-mode <mode>` | `cn-only` | IPv6 strategy: `cn-only`, `disable`, or `dual-stack` |
-| `--cn-doh <urls>` | `https://223.5.5.5/dns-query,https://1.12.12.12/dns-query` | Comma-separated domestic IP-literal DoH URLs |
+| `--cn-doh <urls>` | `https://223.5.5.5/dns-query,https://223.6.6.6/dns-query` | Comma-separated domestic IP-literal DoH URLs (AliDNS dual-IP default avoids DNSPod `1.12.12.12` HTTP 429 rate-limiting) |
 | `--remote-doh <urls>` | `https://1.1.1.1/dns-query,https://8.8.8.8/dns-query,https://9.9.9.9/dns-query` | Comma-separated overseas IP-literal DoH URLs |
 | `--keep-quic` | off (`disable_udp_quic=1`) | Do not force-drop foreign QUIC UDP/443 |
-| `--keep-flow-offload` | off (`flow_offloading=0`) | Do not disable firewall flow offloading |
+| `--keep-flow-offload` | off (`flow_offloading=0` + `turboacc`) | Do not disable firewall / TurboACC flow offloading |
+| `--keep-lan-ra` | off (auto-disabled on bypass gateways) | Do not auto-disable `dhcp.lan.{ra,dhcpv6,ndp}` when `network.lan.gateway` is set |
+| `--no-mtu-fix` | off (`mtu_fix=1` on LAN zone) | Do not enable LAN zone `mtu_fix=1` (TCPMSS clamping for PPPoE MTU 1492) |
 | `--no-block-client-doh` | off (blocked) | Allow LAN clients to reach domestic DoH `:443` directly |
 | `--enable-proxy-auth` | off | Enable random 20-char auth on OpenClash HTTP/SOCKS/Mixed ports |
 | `--rotate-dashboard-pass` | off | Rotate OpenClash dashboard secret to a random 20-char password |
@@ -352,6 +354,14 @@ RULES_REPO_URL="https://github.com/<owner>/<repo>.git" ./scripts/sync_rules.sh
   - Run `amoc-guard status` to view live packet counters on `inet amoc_guard` (`core`, `input_guard`) and `AMOC_PRE4`. Run `amoc-guard dump --json` to verify discovered `dns_upstreams`, `lan_cidr4`, `lan_cidr6`, and `clash_gid`.
 - **Q: Why does Windows show `IPv6 Connectivity: No Internet access` in `cn-only` mode?**
   - Windows checks overseas `ipv6.msftconnecttest.com`, whose AAAA record is intentionally filtered in `cn-only` mode so overseas traffic stays on IPv4 Fake-IP while domestic IPv6 works normally.
+- **Q: Domestic websites load slowly, stall, or throw `ERR_NETWORK_CHANGED` on a bypass gateway.**
+  - Check three common causes (all handled automatically by current `install.sh` / `amoc-guard verify`):
+    1. **Dual IPv6 RA conflict**: When the main router already advertises IPv6 RA, OpenWrt `dhcp.lan.ra` must be `disabled` so the two routers do not fight over RA and trigger Windows `Event 4004` / browser `ERR_NETWORK_CHANGED`.
+    2. **PPPoE MTU 1492 PMTU blackhole**: Ensure `mtu_fix=1` is enabled on the OpenWrt `lan` firewall zone for TCPMSS clamping.
+    3. **Domestic DoH HTTP 429 throttling**: Avoid `1.12.12.12` (DNSPod DoH rate-limits bursty traffic with HTTP 429); use AliDNS `223.5.5.5` + `223.6.6.6`.
+    4. **Client-side HTTPS MITM antivirus**: Tools such as Kaspersky "Scan encrypted connections" re-sign every TLS session and inject scripts (`main.js` / `longpooling`), adding seconds to both domestic and overseas page loads.
+- **Q: Browsers pause briefly on YouTube/Google when `disable_udp_quic=1` is enabled.**
+  - Because `mangle` chains drop UDP/443 silently, Chromium/Edge may wait briefly for HTTP/3 before falling back to TCP/HTTP2. Setting `edge://flags/#enable-quic` (or `chrome://flags/#enable-quic`) to `Disabled` eliminates the QUIC fallback delay.
 
 ---
 
@@ -405,7 +415,7 @@ amoc-guard/
 │   └── amoc-guard.init              # /etc/init.d/amoc-guard procd service
 ├── templates/                       # Subscription-agnostic rules, sniffer, sysctl & UCI templates
 └── tests/
-    └── test_amoc_config.py          # Cross-platform offline unit test suite (20 tests)
+    └── test_amoc_config.py          # Cross-platform offline unit test suite (26 tests)
 ```
 
 Run the cross-platform offline unit tests on Linux, macOS, Windows, or OpenWrt:
