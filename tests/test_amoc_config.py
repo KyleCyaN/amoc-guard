@@ -234,5 +234,65 @@ class TestGenericZeroHardcodeInvariants(unittest.TestCase):
             self.assertNotIn(b'\r\n', raw, f'CRLF found in {path} (OpenWrt requires LF)')
 
 
+class TestBundledClashRules(unittest.TestCase):
+    VALID_PREFIXES = {
+        'DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'DOMAIN-REGEX', 'DOMAIN-WILDCARD',
+        'IP-CIDR', 'IP-CIDR6', 'SRC-IP-CIDR', 'IP-ASN', 'GEOSITE', 'GEOIP',
+        'PROCESS-NAME', 'PROCESS-NAME-REGEX', 'PROCESS-PATH', 'PROCESS-PATH-REGEX',
+        'DST-PORT', 'SRC-PORT', 'NETWORK', 'AND', 'OR', 'NOT', 'UID', 'DSCP',
+        'IN-TYPE', 'IN-USER', 'IN-NAME', 'IN-PORT', 'RULE-SET',
+    }
+
+    def test_clash_rules_are_yaml_and_well_formed(self):
+        clash_dir = REPO_ROOT / 'rules' / 'clash'
+        self.assertEqual(list(clash_dir.glob('*.txt')), [], 'No legacy .txt files should remain in rules/clash/')
+        yaml_files = sorted(clash_dir.glob('*.yaml'))
+        self.assertGreaterEqual(len(yaml_files), 20)
+
+        for path in yaml_files:
+            lines = path.read_text(encoding='utf-8').splitlines()
+            self.assertTrue(lines and lines[0].strip() == 'payload:', f'{path.name} must start with payload:')
+            for idx, line in enumerate(lines[1:], 2):
+                s = line.strip()
+                if not s or s.startswith('#'):
+                    continue
+                self.assertTrue(s.startswith('- '), f'{path.name}:{idx} invalid YAML list item: {s}')
+                parts = [p.strip() for p in s[2:].split(',')]
+                self.assertGreaterEqual(len(parts), 2, f'{path.name}:{idx} incomplete rule: {s}')
+                self.assertIn(parts[0], self.VALID_PREFIXES, f'{path.name}:{idx} unknown rule type: {parts[0]}')
+                if parts[0] in ('IP-CIDR', 'IP-CIDR6'):
+                    self.assertIn('/', parts[1], f'{path.name}:{idx} IP rule missing CIDR mask: {s}')
+
+    def test_unified_ai_yaml_covers_five_providers_without_duplicates(self):
+        ai_path = REPO_ROOT / 'rules' / 'clash' / 'AI.yaml'
+        self.assertTrue(ai_path.is_file(), 'rules/clash/AI.yaml must exist')
+        rules = []
+        for line in ai_path.read_text(encoding='utf-8').splitlines():
+            s = line.strip()
+            if s.startswith('- '):
+                rules.append(s[2:].strip())
+        # No duplicate rules
+        self.assertEqual(len(rules), len(set(rules)), 'Duplicate rules found in AI.yaml')
+        # Spot-check all 5 AI providers are represented
+        rule_set = set(rules)
+        for required in (
+            'DOMAIN-SUFFIX,openai.com',
+            'DOMAIN-SUFFIX,chatgpt.com',
+            'DOMAIN-SUFFIX,sora.com',
+            'DOMAIN-SUFFIX,anthropic.com',
+            'DOMAIN-SUFFIX,claude.ai',
+            'DOMAIN-SUFFIX,gemini.google.com',
+            'DOMAIN-SUFFIX,aistudio.google.com',
+            'DOMAIN-SUFFIX,antigravity.google',
+            'DOMAIN-SUFFIX,meta.ai',
+            'DOMAIN-SUFFIX,metaaiusercontent.com',
+            'DOMAIN-SUFFIX,metaaivm.com',
+            'DOMAIN-SUFFIX,muse.ai',
+            'DOMAIN-SUFFIX,x.ai',
+            'DOMAIN-SUFFIX,grok.com',
+        ):
+            self.assertIn(required, rule_set, f'Missing expected AI rule: {required}')
+
+
 if __name__ == '__main__':
     unittest.main()

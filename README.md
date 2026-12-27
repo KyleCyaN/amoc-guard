@@ -156,9 +156,9 @@ amoc-guard/
 │   ├── configure_stack.py           # Native UCI/YAML configurator for AGH + MosDNS + OpenClash
 │   ├── sync_rules.sh                # Refresh bundled Clash & MosDNS rules from upstream
 │   └── verify.py                    # End-to-end live anti-leak verification suite
-├── rules/                           # Bundled rules from KyleCyaN/clash-rule-providers
-│   ├── clash/                       # 24 Clash classical rule-provider lists
-│   └── mosdns/                      # 6 MosDNS domain/CIDR lists
+├── rules/                           # Bundled rules (Clash .yaml + MosDNS plain-text .txt)
+│   ├── clash/                       # 23 Clash classical .yaml rule-provider lists (incl. unified AI.yaml)
+│   └── mosdns/                      # 6 MosDNS domain/CIDR plain-text lists
 ├── hooks/
 │   ├── firewall-hook.sh             # Firewall & OpenClash custom firewall hook entrypoint
 │   ├── 99-amoc-guard.hotplug        # Dynamic LAN IPv4/IPv6 prefix refresh on interface events
@@ -172,7 +172,11 @@ amoc-guard/
 
 ## Bundled Rule Providers
 
-`rules/clash/` and `rules/mosdns/` bundle the rule sets from [KyleCyaN/clash-rule-providers](https://github.com/KyleCyaN/clash-rule-providers). To refresh them from upstream:
+`rules/clash/*.yaml` bundles 23 Clash/Mihomo classical YAML rule-provider sets (synced and converted from [KyleCyaN/clash-rule-providers](https://github.com/KyleCyaN/clash-rule-providers)), including the unified `rules/clash/AI.yaml` covering **ChatGPT (OpenAI)**, **Claude (Anthropic)**, **Gemini (Google AI / DeepMind / AI Studio / NotebookLM / Antigravity)**, **Muse (Meta AI)**, and **Grok (xAI)**.
+
+`rules/mosdns/*.txt` bundles 6 plain-text domain/CIDR lists kept as `.txt` because MosDNS `domain_set`/`ip_set` requires line-delimited plain text rather than YAML.
+
+To refresh upstream rules (while preserving `rules/clash/AI.yaml`):
 
 ```sh
 ./scripts/sync_rules.sh
