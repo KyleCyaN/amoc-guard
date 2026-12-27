@@ -29,3 +29,7 @@ payload:
   - IP-CIDR,104.154.127.126/32,no-resolve
   - IP-CIDR,35.186.224.47/32,no-resolve
   - PROCESS-NAME,com.spotify.music
+  - DOMAIN-SUFFIX,lifeatspotify.com
+  - DOMAIN-SUFFIX,spotify.link
+  - DOMAIN-SUFFIX,spotifyforvendors.com
+  - GEOSITE,spotify

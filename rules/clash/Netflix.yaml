@@ -1,7 +1,6 @@
 payload:
   - DOMAIN,e13252.dscg.akamaiedge.net
   - DOMAIN,h-netflix.online-metrix.net
-  - DOMAIN,netflix.com.edgesuite.net
   - DOMAIN-SUFFIX,cookielaw.org
   - DOMAIN-SUFFIX,fast.com
   - DOMAIN-SUFFIX,flxvpn.net
@@ -1155,3 +1154,5 @@ payload:
   - IP-CIDR6,2620:10c:7000::/44,no-resolve
   - IP-CIDR6,2a00:86c0::/32,no-resolve
   - IP-CIDR6,2a03:5640::/32,no-resolve
+  - IP-ASN,2906,no-resolve
+  - GEOSITE,netflix

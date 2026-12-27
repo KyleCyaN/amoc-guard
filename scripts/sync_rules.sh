@@ -3,6 +3,7 @@
 # Notes:
 # - Upstream Clash rule files (*.txt or *.yaml) are normalized to rules/clash/<name>.yaml (LF).
 # - ChatGPT & Claude are consolidated in AI.yaml; Bing is consolidated in Microsoft.yaml.
+# - STUN is skipped because openclash_custom_rules.list blocks STUN universally via keyword & ports.
 # - MosDNS domain/CIDR lists remain plain-text .txt as required by MosDNS domain_set/ip_set.
 set -eu
 
@@ -21,8 +22,8 @@ for f in "$TMP_DIR/upstream"/*.txt "$TMP_DIR/upstream"/*.yaml; do
     base="$(basename "$f")"
     stem="${base%.*}"
     case "$stem" in
-        ChatGPT|Claude|Bing)
-            echo "[amoc-guard] Skipping $base (consolidated in AI.yaml / Microsoft.yaml)"
+        ChatGPT|Claude|Bing|STUN)
+            echo "[amoc-guard] Skipping $base (consolidated or handled natively)"
             continue
             ;;
     esac

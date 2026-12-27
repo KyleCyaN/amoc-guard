@@ -4,8 +4,6 @@ payload:
   - DOMAIN-KEYWORD,escapefromtarkov
   - DOMAIN-KEYWORD,tarkov
   - DOMAIN-KEYWORD,gameloft
-  - DOMAIN,api.pubg.com
-  - DOMAIN,prod-live-front.playbattlegrounds.com
   - DOMAIN-SUFFIX,playbattlegrounds.com
   - DOMAIN-SUFFIX,pubg.com
   - DOMAIN-SUFFIX,krafton.com
@@ -13,3 +11,5 @@ payload:
   - IP-ASN,32590,no-resolve
   - AND,((NETWORK,UDP),(DST-PORT,27000-27140))
   - AND,((NETWORK,UDP),(DST-PORT,4379-4380))
+  - DOMAIN-SUFFIX,battlestategames.com
+  - DOMAIN-SUFFIX,tarkov.com

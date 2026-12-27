@@ -8,7 +8,20 @@ payload:
   - DOMAIN-SUFFIX,xboxgamepass.com
   - DOMAIN-SUFFIX,xboxgamestudios.com
   - DOMAIN-SUFFIX,playfab.com
-  - DOMAIN,live.xbox.com
-  - DOMAIN,login.xboxlive.com
   - DOMAIN,xbox-ipv6.microsoft.com
-  - DOMAIN,xboxoneauth.xboxlive.com
+  - DOMAIN-SUFFIX,xbox
+  - DOMAIN-SUFFIX,gamepass.com
+  - DOMAIN-SUFFIX,xbox.co
+  - DOMAIN-SUFFIX,xbox.eu
+  - DOMAIN-SUFFIX,xbox.org
+  - DOMAIN-SUFFIX,xbox360.co
+  - DOMAIN-SUFFIX,xbox360.eu
+  - DOMAIN-SUFFIX,xbox360.org
+  - DOMAIN-SUFFIX,xboxab.com
+  - DOMAIN-SUFFIX,xboxlive.cn
+  - DOMAIN-SUFFIX,xboxone.co
+  - DOMAIN-SUFFIX,xboxone.eu
+  - DOMAIN-SUFFIX,xboxplayanywhere.com
+  - DOMAIN-SUFFIX,xboxstudios.com
+  - DOMAIN-SUFFIX,xbx.lv
+  - GEOSITE,xbox

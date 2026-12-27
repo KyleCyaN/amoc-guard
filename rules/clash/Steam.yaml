@@ -1,9 +1,6 @@
 payload:
   - DOMAIN,steammobile.akamaized.net
   - DOMAIN-SUFFIX,steamcontent.com
-  - DOMAIN-SUFFIX,cdn-ali.content.steamchina.com
-  - DOMAIN-SUFFIX,cdn-qc.content.steamchina.com
-  - DOMAIN-SUFFIX,cdn-ws.content.steamchina.com
   - DOMAIN-SUFFIX,csgo.wmsj.cn
   - DOMAIN-SUFFIX,dl.steam.clngaa.com
   - DOMAIN-SUFFIX,dl.steam.ksyna.com
@@ -41,3 +38,24 @@ payload:
   - DOMAIN-KEYWORD,steambroadcast
   - DOMAIN-KEYWORD,steamstore
   - DOMAIN-KEYWORD,steamuserimages
+  - DOMAIN-SUFFIX,steam.tv
+  - DOMAIN-SUFFIX,steamconnecttest.com
+  - DOMAIN-SUFFIX,steamdeck.com
+  - DOMAIN-SUFFIX,steamos.cloud
+  - DOMAIN-SUFFIX,steamusercontent.com
+  - DOMAIN-SUFFIX,valve.net
+  - DOMAIN-SUFFIX,dota2.com
+  - DOMAIN-SUFFIX,steamchina.com
+  - DOMAIN-SUFFIX,csgo.com.cn
+  - DOMAIN-SUFFIX,dota2.com.cn
+  - DOMAIN-SUFFIX,steam.apac.qtlglb.com
+  - DOMAIN-SUFFIX,steam.eca.qtlglb.com
+  - DOMAIN-SUFFIX,steam.naeu.qtlglb.com
+  - DOMAIN-SUFFIX,steam.ru.qtlglb.com
+  - DOMAIN,steamcommunity-a.akamaihd.net.edgesuite.net
+  - DOMAIN,steampipe-kr.akamaized.net
+  - DOMAIN,steampipe-partner.akamaized.net
+  - DOMAIN,steamcloudsweden.blob.core.windows.net
+  - DOMAIN,steamugcquincy.blob.core.windows.net
+  - IP-ASN,32590,no-resolve
+  - GEOSITE,steam

@@ -157,7 +157,7 @@ amoc-guard/
 │   ├── sync_rules.sh                # Refresh bundled Clash & MosDNS rules from upstream
 │   └── verify.py                    # End-to-end live anti-leak verification suite
 ├── rules/                           # Bundled rules (Clash .yaml + MosDNS plain-text .txt)
-│   ├── clash/                       # 22 Clash classical .yaml rule-provider lists (incl. unified AI.yaml & Microsoft.yaml)
+│   ├── clash/                       # 21 Clash classical .yaml rule-provider lists (incl. unified AI.yaml & Microsoft.yaml)
 │   └── mosdns/                      # 6 MosDNS domain/CIDR plain-text lists
 ├── hooks/
 │   ├── firewall-hook.sh             # Firewall & OpenClash custom firewall hook entrypoint
@@ -172,7 +172,7 @@ amoc-guard/
 
 ## Bundled Rule Providers
 
-`rules/clash/*.yaml` bundles 22 Clash/Mihomo classical YAML rule-provider sets (synced and converted from [KyleCyaN/clash-rule-providers](https://github.com/KyleCyaN/clash-rule-providers)), including unified `rules/clash/AI.yaml` (ChatGPT, Claude, Gemini, Muse, Grok) and `rules/clash/Microsoft.yaml` (Microsoft + Bing + Copilot + OneDrive + Office + Azure), with `Google.yaml` cleanly decoupled from AI and YouTube.
+`rules/clash/*.yaml` bundles 21 Clash/Mihomo classical YAML rule-provider sets (synced, deduplicated, and enriched from [KyleCyaN/clash-rule-providers](https://github.com/KyleCyaN/clash-rule-providers) & upstream registries), including unified `rules/clash/AI.yaml` (ChatGPT, Claude, Gemini, Muse, Grok) and `rules/clash/Microsoft.yaml` (Microsoft + Bing + Copilot + OneDrive + Office + Azure), with `Google.yaml` cleanly decoupled from AI and YouTube. STUN blocking is enforced universally via `templates/openclash_custom_rules.list` (`DOMAIN-KEYWORD,stun` + ports 3478/5349/19302) rather than a static `STUN.yaml`.
 
 `rules/mosdns/*.txt` bundles 6 plain-text domain/CIDR lists kept as `.txt` because MosDNS `domain_set`/`ip_set` requires line-delimited plain text rather than YAML.
 

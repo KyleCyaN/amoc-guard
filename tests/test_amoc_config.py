@@ -5,6 +5,7 @@ Runs on any platform (Linux/OpenWrt/macOS/Windows) using mocked UCI/system state
 with zero environment-specific or personal literals anywhere in the test suite.
 """
 import importlib
+import ipaddress
 import json
 import pathlib
 import re
@@ -246,22 +247,31 @@ class TestBundledClashRules(unittest.TestCase):
     def test_clash_rules_are_yaml_and_well_formed(self):
         clash_dir = REPO_ROOT / 'rules' / 'clash'
         self.assertEqual(list(clash_dir.glob('*.txt')), [], 'No legacy .txt files should remain in rules/clash/')
+        self.assertFalse((clash_dir / 'STUN.yaml').exists(), 'STUN.yaml is redundant with openclash_custom_rules.list')
         yaml_files = sorted(clash_dir.glob('*.yaml'))
         self.assertGreaterEqual(len(yaml_files), 20)
 
         for path in yaml_files:
             lines = path.read_text(encoding='utf-8').splitlines()
             self.assertTrue(lines and lines[0].strip() == 'payload:', f'{path.name} must start with payload:')
+            seen = set()
             for idx, line in enumerate(lines[1:], 2):
                 s = line.strip()
                 if not s or s.startswith('#'):
                     continue
                 self.assertTrue(s.startswith('- '), f'{path.name}:{idx} invalid YAML list item: {s}')
-                parts = [p.strip() for p in s[2:].split(',')]
+                item = s[2:].strip()
+                self.assertNotIn(item, seen, f'{path.name}:{idx} duplicate rule: {item}')
+                seen.add(item)
+                parts = [p.strip() for p in item.split(',')]
                 self.assertGreaterEqual(len(parts), 2, f'{path.name}:{idx} incomplete rule: {s}')
                 self.assertIn(parts[0], self.VALID_PREFIXES, f'{path.name}:{idx} unknown rule type: {parts[0]}')
                 if parts[0] in ('IP-CIDR', 'IP-CIDR6'):
                     self.assertIn('/', parts[1], f'{path.name}:{idx} IP rule missing CIDR mask: {s}')
+                    ipaddress.ip_network(parts[1], strict=False)
+                    self.assertEqual(parts[-1], 'no-resolve', f'{path.name}:{idx} missing no-resolve: {s}')
+                elif parts[0] == 'IP-ASN':
+                    self.assertEqual(parts[-1], 'no-resolve', f'{path.name}:{idx} missing no-resolve: {s}')
 
     def test_unified_ai_yaml_covers_five_providers_without_duplicates(self):
         ai_path = REPO_ROOT / 'rules' / 'clash' / 'AI.yaml'

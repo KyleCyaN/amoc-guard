@@ -128,3 +128,9 @@ payload:
   - PROCESS-NAME,com.bilibili.comic.intl
   - PROCESS-NAME,tv.danmaku.bili
   - PROCESS-NAME,tv.danmaku.bilibilihd
+  - DOMAIN-SUFFIX,bilicomic.com
+  - DOMAIN-SUFFIX,maoer.com
+  - DOMAIN-SUFFIX,missevan.com
+  - DOMAIN-SUFFIX,huasheng.cn
+  - DOMAIN-SUFFIX,updream.cn
+  - GEOSITE,bilibili

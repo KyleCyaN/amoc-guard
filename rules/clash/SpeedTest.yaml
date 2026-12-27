@@ -4,3 +4,17 @@ payload:
   - DOMAIN-SUFFIX,speed.cloudflare.com
   - DOMAIN-SUFFIX,speed.dler.io
   - DOMAIN-KEYWORD,speedtest
+  - DOMAIN-SUFFIX,ookla.com
+  - DOMAIN-SUFFIX,speedtest.net
+  - DOMAIN-SUFFIX,speedtest.app
+  - DOMAIN-SUFFIX,speedtest.me
+  - DOMAIN-SUFFIX,speedtest.cn
+  - DOMAIN-SUFFIX,speedtestcustom.com
+  - DOMAIN-SUFFIX,cdnst.net
+  - DOMAIN-SUFFIX,pingtest.net
+  - DOMAIN-SUFFIX,webtest.net
+  - DOMAIN-SUFFIX,cellmaps.com
+  - DOMAIN-SUFFIX,librespeed.org
+  - DOMAIN-SUFFIX,nperf.com
+  - DOMAIN,www.speedtest.net.cdn.cloudflare.net
+  - GEOSITE,ookla-speedtest
