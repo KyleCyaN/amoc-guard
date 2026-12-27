@@ -1,10 +1,55 @@
 payload:
-  - DOMAIN,sunrisecontent.akamaized.net
+  # ============================================================================
+  # Microsoft Flight Simulator (MSFS 2020 Kittyhawk & MSFS 2024 Sunrise/Limitless)
+  # ============================================================================
+
+  # ----------------------------------------------------------------------------
+  # 1. Core MSFS 2020 & 2024 Services, Streaming CDNs, Maps & Backend
+  # ----------------------------------------------------------------------------
   - DOMAIN-SUFFIX,flightsimulator.com
-  - DOMAIN-SUFFIX,azureedge.net
-  - DOMAIN-SUFFIX,virtualearth.net
-  - DOMAIN-SUFFIX,playfabapi.com
-  - DOMAIN-SUFFIX,webpubsub.azure.com
-  - DOMAIN-SUFFIX,prod.sunrise.msgamestudios.com
+  - DOMAIN-SUFFIX,flightsimulator.net
+  - DOMAIN-SUFFIX,flightsimulator.cdn.msoft.com
+  - DOMAIN-SUFFIX,asobostudio.com
+  - DOMAIN-SUFFIX,sunrise.msgamestudios.com
+  - DOMAIN-SUFFIX,kittyhawk.msgamestudios.com
   - DOMAIN-SUFFIX,kittyhawk2.msgamestudios.com
+  - DOMAIN,sunrisecontent.akamaized.net
   - DOMAIN-SUFFIX,kittyhawkweather.akamaized.net
+  - DOMAIN-SUFFIX,virtualearth.net
+  - DOMAIN-SUFFIX,azureedge.net
+  - DOMAIN-SUFFIX,webpubsub.azure.com
+  - DOMAIN-SUFFIX,playfab.com
+  - DOMAIN-SUFFIX,playfabapi.com
+  - DOMAIN-KEYWORD,flightsimulator
+  - DOMAIN-KEYWORD,kittyhawk
+  - DOMAIN-KEYWORD,sunrisecontent
+
+  # ----------------------------------------------------------------------------
+  # 2. Native Live Weather & Live Air Traffic Data Providers
+  # ----------------------------------------------------------------------------
+  - DOMAIN-SUFFIX,meteoblue.com
+  - DOMAIN-SUFFIX,flightaware.com
+
+  # ----------------------------------------------------------------------------
+  # 3. Flight Sim Ecosystem (Dispatch, Charts, Online ATC & Addon Platforms)
+  # ----------------------------------------------------------------------------
+  - DOMAIN-SUFFIX,simbrief.com
+  - DOMAIN-SUFFIX,navigraph.com
+  - DOMAIN-SUFFIX,vatsim.net
+  - DOMAIN-SUFFIX,ivao.aero
+  - DOMAIN-SUFFIX,volanta.app
+  - DOMAIN-SUFFIX,flightsim.to
+  - DOMAIN-SUFFIX,inibuilds.com
+  - DOMAIN-SUFFIX,pmdg.com
+  - DOMAIN-SUFFIX,fenixsim.com
+  - DOMAIN-SUFFIX,flybywiresim.com
+  - DOMAIN-SUFFIX,orbxdirect.com
+  - DOMAIN-SUFFIX,contrail.shop
+  - DOMAIN-SUFFIX,simmarket.com
+  - DOMAIN-SUFFIX,fsdreamteam.com
+
+  # ----------------------------------------------------------------------------
+  # 4. Desktop Processes (Effective on PC Clash/Mihomo clients)
+  # ----------------------------------------------------------------------------
+  - PROCESS-NAME,FlightSimulator.exe
+  - PROCESS-NAME,FlightSimulator2024.exe
