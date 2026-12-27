@@ -308,6 +308,32 @@ class TestBundledClashRules(unittest.TestCase):
         ):
             self.assertIn(required, rule_set, f'Missing expected AI rule: {required}')
 
+    def test_google_yaml_decoupled_from_ai_and_youtube(self):
+        def load_base(name):
+            p = REPO_ROOT / 'rules' / 'clash' / name
+            items = [l.strip()[2:].strip() for l in p.read_text(encoding='utf-8').splitlines() if l.strip().startswith('- ')]
+            return items, {x.rsplit(',no-resolve', 1)[0] for x in items}
+
+        g_items, g_base = load_base('Google.yaml')
+        yt_items, yt_base = load_base('YouTube.yaml')
+        _, ai_base = load_base('AI.yaml')
+
+        self.assertEqual(len(yt_items), len(set(yt_items)), 'Duplicate rules found in YouTube.yaml')
+        self.assertEqual(g_base & ai_base, set(), f'Google.yaml overlaps AI.yaml: {g_base & ai_base}')
+        self.assertEqual(g_base & yt_base, set(), f'Google.yaml overlaps YouTube.yaml: {g_base & yt_base}')
+        self.assertNotIn('DOMAIN-SUFFIX,ai.ytimg.com', g_base)
+        for required_yt in (
+            'DOMAIN-SUFFIX,youtube.com',
+            'DOMAIN-SUFFIX,googlevideo.com',
+            'DOMAIN,yt3.googleusercontent.com',
+            'IP-CIDR,172.110.32.0/21',
+            'IP-CIDR,216.73.80.0/20',
+            'IP-CIDR6,2620:120:e000::/40',
+            'IP-ASN,36040',
+            'IP-ASN,43515',
+        ):
+            self.assertIn(required_yt, yt_base, f'Missing expected YouTube rule: {required_yt}')
+
 
 if __name__ == '__main__':
     unittest.main()
