@@ -9,10 +9,17 @@ payload:
   # 1. ChatGPT / OpenAI (ChatGPT, Sora, Codex, Operator, API, Realtime Voice)
   # ----------------------------------------------------------------------------
   - DOMAIN-SUFFIX,openai.com
+  - DOMAIN-SUFFIX,openai.org
+  - DOMAIN-SUFFIX,openaifoundation.org
+  - DOMAIN-SUFFIX,openaimerge.com
   - DOMAIN-SUFFIX,chatgpt.com
+  - DOMAIN-SUFFIX,chatgpt.site
   - DOMAIN-SUFFIX,chat.com
   - DOMAIN-SUFFIX,sora.com
+  - DOMAIN-SUFFIX,searchgpt.com
+  - DOMAIN-SUFFIX,crixet.com
   - DOMAIN-SUFFIX,oaistatic.com
+  - DOMAIN-SUFFIX,oaistatsig.com
   - DOMAIN-SUFFIX,oaiusercontent.com
   - DOMAIN-SUFFIX,oai.com
   - DOMAIN-SUFFIX,ai.com
@@ -21,44 +28,87 @@ payload:
   - DOMAIN-SUFFIX,chatgpt.livekit.cloud
   - DOMAIN-SUFFIX,host.livekit.cloud
   - DOMAIN-SUFFIX,turn.livekit.cloud
+  - DOMAIN,openai.com.cdn.cloudflare.net
   - DOMAIN,chat.openai.com.cdn.cloudflare.net
   - DOMAIN,openai-api.arkoselabs.com
+  - DOMAIN,openaiassets.blob.core.windows.net
   - DOMAIN,openaicom-api-bdcpf8c6d2e9atf6.z01.azurefd.net
   - DOMAIN,openaicomproductionae4b.blob.core.windows.net
   - DOMAIN,production-openaicom-storage.azureedge.net
+  - DOMAIN,openai.qualtrics.com
   - DOMAIN-KEYWORD,openai
+  - DOMAIN-REGEX,^chatgpt-async-webps-prod-\S+-\d+\.webpubsub\.azure\.com$
   - IP-CIDR,24.199.123.28/32,no-resolve
   - IP-CIDR,64.23.132.171/32,no-resolve
   - GEOSITE,openai
 
   # ----------------------------------------------------------------------------
-  # 2. Claude / Anthropic (Claude Web, Claude Code, MCP, Artifacts, API)
+  # 2. Claude / Anthropic (Comprehensive: Domains, CDN/Telemetry, Keywords,
+  #    Official ARIN & Platform IPv4/IPv6 CIDRs, All 5 ARIN AP-2440 ASNs)
   # ----------------------------------------------------------------------------
+  # Core & Product Domains (Web, API, Console, Claude Code, Artifacts, MCP)
   - DOMAIN-SUFFIX,anthropic.com
+  - DOMAIN-SUFFIX,anthropic.dev
+  - DOMAIN-SUFFIX,anthropic.team
+  - DOMAIN-SUFFIX,ant.dev
+  - DOMAIN-SUFFIX,antspace.dev
   - DOMAIN-SUFFIX,claude.ai
   - DOMAIN-SUFFIX,claude.com
-  - DOMAIN-SUFFIX,clau.de
+  - DOMAIN-SUFFIX,claude.app
   - DOMAIN-SUFFIX,claude.dev
+  - DOMAIN-SUFFIX,claude.new
+  - DOMAIN-SUFFIX,claude.site
+  - DOMAIN-SUFFIX,clau.de
+  - DOMAIN-SUFFIX,claudeacademy.com
+  - DOMAIN-SUFFIX,claudestudio.com
+  - DOMAIN-SUFFIX,chatbotclaude.com
+  - DOMAIN-SUFFIX,claudepages.dev
+  - DOMAIN-SUFFIX,claudeusercontent.com
   - DOMAIN-SUFFIX,claudemcpclient.com
   - DOMAIN-SUFFIX,claudemcpcontent.com
-  - DOMAIN-SUFFIX,claudeusercontent.com
+  - DOMAIN-SUFFIX,modelcontextprotocol.io
+  # CDN, Auth, Blog & Claude Code Telemetry Hosts
   - DOMAIN,servd-anthropic-website.b-cdn.net
   - DOMAIN,anthropic.com.cdn.cloudflare.net
   - DOMAIN,claude.ai.cdn.cloudflare.net
   - DOMAIN,anthropic.auth0.com
   - DOMAIN,anthropic-com.ghost.io
+  - DOMAIN,http-intake.logs.us5.datadoghq.com
+  - DOMAIN,browser-intake-us5-datadoghq.com
+  - DOMAIN,o1158394.ingest.us.sentry.io
+  - DOMAIN,cdn.usefathom.com
+  # Keywords
+  - DOMAIN-KEYWORD,anthropic
+  - DOMAIN-KEYWORD,claude
+  # Official IPv4 / IPv6 CIDRs (ARIN AP-2440 + platform.claude.com/docs/en/api/ip-addresses)
+  - IP-CIDR,153.61.0.0/16,no-resolve
   - IP-CIDR,160.79.104.0/21,no-resolve
+  - IP-CIDR,216.73.216.0/22,no-resolve
+  - IP-CIDR,34.162.46.92/32,no-resolve
+  - IP-CIDR,34.162.102.82/32,no-resolve
+  - IP-CIDR,34.162.136.91/32,no-resolve
+  - IP-CIDR,34.162.142.92/32,no-resolve
+  - IP-CIDR,34.162.183.95/32,no-resolve
   - IP-CIDR6,2607:6bc0::/32,no-resolve
+  # All Official Anthropic, PBC ASNs (ARIN OrgID: AP-2440)
   - IP-ASN,399358,no-resolve
+  - IP-ASN,400243,no-resolve
+  - IP-ASN,401551,no-resolve
+  - IP-ASN,4167,no-resolve
+  - IP-ASN,60808,no-resolve
+  # GEOSITE Fallback
   - GEOSITE,anthropic
 
   # ----------------------------------------------------------------------------
-  # 3. Gemini / Google AI (Gemini, DeepMind, AI Studio, NotebookLM, Antigravity,
-  #    Jules, Labs, Flow, Vertex AI / Gemini Code Assist)
+  # 3. Gemini / Google AI (Gemini, DeepMind, Gemma, AI Studio, NotebookLM,
+  #    Antigravity, Jules, Labs, Flow, Opal, Stitch, Workspace AI, Code Assist)
   # ----------------------------------------------------------------------------
   - DOMAIN-SUFFIX,gemini.google.com
   - DOMAIN-SUFFIX,gemini.google
+  - DOMAIN-SUFFIX,gemini.gstatic.com
   - DOMAIN-SUFFIX,bard.google.com
+  - DOMAIN-SUFFIX,gemma.ai
+  - DOMAIN-SUFFIX,g.ai
   - DOMAIN-SUFFIX,generativeai.google
   - DOMAIN-SUFFIX,generativelanguage.googleapis.com
   - DOMAIN-SUFFIX,geller-pa.googleapis.com
@@ -68,37 +118,62 @@ payload:
   - DOMAIN-SUFFIX,assistant-s3-pa.googleapis.com
   - DOMAIN-SUFFIX,aiplatform.googleapis.com
   - DOMAIN-SUFFIX,vertexai.googleapis.com
+  - DOMAIN-SUFFIX,geminiweb-pa.clients.google.com
+  - DOMAIN-SUFFIX,geminiweb-pa.clients6.google.com
+  - DOMAIN-SUFFIX,appsgenaiserver-pa.clients.google.com
+  - DOMAIN-SUFFIX,appsgenaiserver-pa.clients6.google.com
+  - DOMAIN-SUFFIX,appsgenaiserver-pa.googleapis.com
   - DOMAIN-SUFFIX,aistudio.google.com
   - DOMAIN-SUFFIX,makersuite.google.com
   - DOMAIN-SUFFIX,ai.google.dev
   - DOMAIN-SUFFIX,ai.google
   - DOMAIN-SUFFIX,ai.dev
-  - DOMAIN-SUFFIX,alkalimakersuite-pa.clients6.google.com
+  - DOMAIN-SUFFIX,ai.studio
+  - DOMAIN-SUFFIX,alkalicore-pa.clients.google.com
   - DOMAIN-SUFFIX,alkalicore-pa.clients6.google.com
+  - DOMAIN-SUFFIX,alkalimakersuite-pa.clients.google.com
+  - DOMAIN-SUFFIX,alkalimakersuite-pa.clients6.google.com
+  - DOMAIN-SUFFIX,alkalimakersuiteapplets.pa.clients.google.com
+  - DOMAIN-SUFFIX,alkalimakersuiteapplets.pa.clients6.google.com
+  - DOMAIN-SUFFIX,webchannel-alkalimakersuite-pa.clients.google.com
   - DOMAIN-SUFFIX,webchannel-alkalimakersuite-pa.clients6.google.com
   - DOMAIN-SUFFIX,waa-pa.clients6.google.com
   - DOMAIN-SUFFIX,deepmind.com
   - DOMAIN-SUFFIX,deepmind.google
   - DOMAIN-SUFFIX,notebooklm.google
   - DOMAIN-SUFFIX,notebooklm.google.com
+  - DOMAIN-SUFFIX,notebook.google
   - DOMAIN-SUFFIX,notebook.google.com
+  - DOMAIN-SUFFIX,labstailwind.pa.googleapis.com
+  - DOMAIN-SUFFIX,notebooklm-pa.googleapis.com
+  - DOMAIN-SUFFIX,notebooklm.googleapis.com
   - DOMAIN-SUFFIX,labs.google
   - DOMAIN-SUFFIX,labs.google.com
   - DOMAIN-SUFFIX,jules.google
   - DOMAIN-SUFFIX,jules.google.com
   - DOMAIN-SUFFIX,flow.google
+  - DOMAIN-SUFFIX,flow.google.com
+  - DOMAIN-SUFFIX,opal.google
+  - DOMAIN-SUFFIX,opal.google.com
   - DOMAIN-SUFFIX,opal.withgoogle.com
   - DOMAIN-SUFFIX,stitch.withgoogle.com
   - DOMAIN-SUFFIX,idx.google.com
   - DOMAIN-SUFFIX,firebase.studio
   - DOMAIN-SUFFIX,mariner.google.com
   - DOMAIN-SUFFIX,antigravity.google
+  - DOMAIN-SUFFIX,antigravity.google.com
   - DOMAIN-SUFFIX,antigravity-unleash.goog
+  - DOMAIN-SUFFIX,antigravity-pa.googleapis.com
+  - DOMAIN-SUFFIX,antigravity.googleapis.com
+  - DOMAIN-SUFFIX,antigravity.static.usercontent.goog
   - DOMAIN-KEYWORD,antigravity
   - DOMAIN-SUFFIX,cloudaicompanion.googleapis.com
   - DOMAIN-SUFFIX,cloudcode-pa.googleapis.com
   - DOMAIN-SUFFIX,daily-cloudcode-pa.googleapis.com
+  - DOMAIN-SUFFIX,aicode.clients.google.com
+  - DOMAIN-SUFFIX,aicode.clients6.google.com
   - DOMAIN-SUFFIX,aicode.googleapis.com
+  - DOMAIN-SUFFIX,aida.googleapis.com
   - DOMAIN-SUFFIX,businessaicode.googleapis.com
   - DOMAIN-SUFFIX,businessaicode.us.rep.googleapis.com
   - DOMAIN-SUFFIX,businessaicode.eu.rep.googleapis.com
@@ -107,7 +182,7 @@ payload:
   - DOMAIN-SUFFIX,codeassist.google.com
 
   # ----------------------------------------------------------------------------
-  # 4. Muse / Meta AI (Meta Muse, Muse Spark, Meta AI, Secure VM, Llama)
+  # 4. Muse / Meta AI (Meta Muse, Muse Spark, Meta AI, Secure VM, Llama, Vibes)
   # ----------------------------------------------------------------------------
   - DOMAIN-SUFFIX,meta.ai
   - DOMAIN-SUFFIX,metaaiusercontent.com
@@ -116,7 +191,9 @@ payload:
   - DOMAIN-SUFFIX,museai.com
   - DOMAIN-SUFFIX,musespark.ai
   - DOMAIN-SUFFIX,meta-ai.com
+  - DOMAIN-SUFFIX,vibes.ai
   - DOMAIN-SUFFIX,ai.meta.com
+  - DOMAIN-SUFFIX,aidemos.meta.com
   - DOMAIN-SUFFIX,imagine.meta.com
   - DOMAIN-SUFFIX,aistudio.meta.com
   - DOMAIN-SUFFIX,aistudio.facebook.com
@@ -125,11 +202,12 @@ payload:
   - DOMAIN-SUFFIX,llama.com
 
   # ----------------------------------------------------------------------------
-  # 5. Grok / xAI (Grok Web/App, xAI Console/API, Grokipedia)
+  # 5. Grok / xAI (Grok Web/App, xAI Console/API, Grokipedia, Grokbot)
   # ----------------------------------------------------------------------------
   - DOMAIN-SUFFIX,x.ai
   - DOMAIN-SUFFIX,grok.com
   - DOMAIN-SUFFIX,grok.ai
+  - DOMAIN-SUFFIX,grokbot.com
   - DOMAIN-SUFFIX,grokipedia.com
   - DOMAIN-SUFFIX,xai.com
   - DOMAIN-SUFFIX,grok.x.com
@@ -145,6 +223,7 @@ payload:
   - DOMAIN-SUFFIX,api.statsig.com
   - DOMAIN-SUFFIX,statsigapi.net
   - DOMAIN-SUFFIX,featuregates.org
+  - DOMAIN-SUFFIX,growthbook.io
   - DOMAIN-SUFFIX,launchdarkly.com
   - DOMAIN-SUFFIX,sentry.io
   - DOMAIN-SUFFIX,segment.io
@@ -153,8 +232,6 @@ payload:
   - DOMAIN-SUFFIX,algolia.net
   - DOMAIN-SUFFIX,observeit.net
   - DOMAIN,browser-intake-datadoghq.com
-  - DOMAIN,browser-intake-us5-datadoghq.com
-  - DOMAIN,cdn.usefathom.com
   - DOMAIN,static.cloudflareinsights.com
   - DOMAIN-KEYWORD,datadog
   - DOMAIN-KEYWORD,sift
