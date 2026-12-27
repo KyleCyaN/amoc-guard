@@ -426,6 +426,28 @@ class TestCrossArchPortability(unittest.TestCase):
         self.assertIn('__LAN_IF__', tpl)
         self.assertNotIn('br-lan', tpl)
 
+    def test_configure_openclash_locks_pure_tproxy_and_udp_proxy(self):
+        calls = []
+        def fake_run(argv, check=True, dry=False):
+            calls.append(argv)
+            return mock.Mock(returncode=0, stdout='', stderr='')
+        with mock.patch.object(configure_stack, 'run', side_effect=fake_run):
+            configure_stack.configure_openclash(
+                ['https://203.0.113.10/dns-query'],
+                ['https://198.51.100.10/dns-query'],
+                'cn-only', True, False, False, REPO_ROOT / 'templates', dry=True,
+            )
+        uci_sets = [c[2] for c in calls if len(c) >= 3 and c[:2] == ['uci', 'set']]
+        for expected in (
+            'openclash.config.en_mode=fake-ip',
+            'openclash.config.enable_udp_proxy=1',
+            'openclash.config.ipv6_enable=1',
+            'openclash.config.ipv6_mode=0',
+            'openclash.config.ipv6_dns=0',
+            'openclash.config.disable_udp_quic=1',
+        ):
+            self.assertIn(expected, uci_sets)
+
 
 class TestBundledMosdnsRules(unittest.TestCase):
     def test_mosdns_rules_cleaned_and_valid(self):

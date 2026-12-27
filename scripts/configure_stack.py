@@ -86,6 +86,7 @@ def configure_openclash(cn_dohs, remote_dohs, ipv6_mode, disable_quic, enable_pr
                         rotate_dash_pass, templates_dir, dry=False):
     creds = {}
     run(['uci', 'set', 'openclash.config.en_mode=fake-ip'], dry=dry)
+    run(['uci', 'set', 'openclash.config.enable_udp_proxy=1'], dry=dry)
     run(['uci', 'set', 'openclash.config.enable_custom_dns=1'], dry=dry)
     run(['uci', 'set', 'openclash.config.enable_respect_rules=1'], dry=dry)
     run(['uci', 'set', 'openclash.config.enable_custom_clash_rules=1'], dry=dry)
@@ -101,9 +102,11 @@ def configure_openclash(cn_dohs, remote_dohs, ipv6_mode, disable_quic, enable_pr
         run(['uci', 'set', 'openclash.config.ipv6_dns=0'], dry=dry)
     elif ipv6_mode == 'cn-only':
         run(['uci', 'set', 'openclash.config.ipv6_enable=1'], dry=dry)
+        run(['uci', 'set', 'openclash.config.ipv6_mode=0'], dry=dry)
         run(['uci', 'set', 'openclash.config.ipv6_dns=0'], dry=dry)
     else:
         run(['uci', 'set', 'openclash.config.ipv6_enable=1'], dry=dry)
+        run(['uci', 'set', 'openclash.config.ipv6_mode=0'], dry=dry)
         run(['uci', 'set', 'openclash.config.ipv6_dns=1'], dry=dry)
 
     if rotate_dash_pass:
