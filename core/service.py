@@ -29,13 +29,16 @@ def jumped(binary, table, parent, child):
 def healthy():
     if subprocess.run(['nft', 'list', 'table', 'inet', NFT_TABLE], capture_output=True).returncode != 0:
         return False
-    for binary in ('iptables', 'ip6tables'):
+    ipv6_ok = bool(C.get('ipv6_supported', True))
+    binaries = ('iptables', 'ip6tables') if ipv6_ok else ('iptables',)
+    families = ('-4', '-6') if ipv6_ok else ('-4',)
+    for binary in binaries:
         suffix = '6' if binary.startswith('ip6') else '4'
         for table, parent, ch in (('filter', 'FORWARD', PREFIX + 'FWD' + suffix),
                                   ('mangle', 'PREROUTING', PREFIX + 'PRE' + suffix)):
             if not jumped(binary, table, parent, ch):
                 return False
-    for family in ('-4', '-6'):
+    for family in families:
         text = subprocess.run(['ip', family, 'rule'], capture_output=True, text=True).stdout
         if 'fwmark ' + MARK not in text:
             return False

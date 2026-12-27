@@ -20,7 +20,10 @@ def run(argv):
 
 def flush_owned_rules():
     run(['nft', 'delete', 'table', 'inet', TABLE])
-    for binary in ('iptables', 'ip6tables'):
+    ipv6_ok = bool(C.get('ipv6_supported', True))
+    binaries = ('iptables', 'ip6tables') if ipv6_ok else ('iptables',)
+    families = ('-4', '-6') if ipv6_ok else ('-4',)
+    for binary in binaries:
         suf = '6' if binary.startswith('ip6') else '4'
         hooks = [
             ('filter', 'FORWARD', PREFIX + 'FWD' + suf),
@@ -39,7 +42,7 @@ def flush_owned_rules():
         core_ch = PREFIX + 'CORE' + suf
         run([binary, '-w', '5', '-t', 'filter', '-F', core_ch])
         run([binary, '-w', '5', '-t', 'filter', '-X', core_ch])
-    for fam in ('-4', '-6'):
+    for fam in families:
         for line in run(['ip', fam, 'rule']).stdout.splitlines():
             if 'fwmark ' + MARK in line:
                 pref = line.split(':', 1)[0].strip()
@@ -80,8 +83,9 @@ def main():
         enabled.unlink()
     flush_owned_rules()
     restored = restore_backup(backup_dir) if backup_dir else False
-    for svc in ('firewall', 'mosdns', 'openclash', 'AdGuardHome'):
-        run(['/etc/init.d/' + svc, 'restart'])
+    for svc in ('firewall', 'mosdns', 'openclash', C.get('agh_service', 'AdGuardHome')):
+        if pathlib.Path('/etc/init.d/' + svc).exists():
+            run(['/etc/init.d/' + svc, 'restart'])
     print('AMOC_GUARD_ROLLBACK_DONE restored_backup=%s' % str(restored).lower())
 
 

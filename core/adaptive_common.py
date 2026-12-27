@@ -21,7 +21,7 @@ def uci(key):
 def selected():
     """The subscription/profile currently selected in OpenClash."""
     path = pathlib.Path(uci('openclash.config.config_path')).resolve()
-    assert path.is_relative_to(CFG['openclash_config_dir']) and path.is_file(), \
+    assert amoc_config.is_relative_to(path, CFG['openclash_config_dir']) and path.is_file(), \
         'selected profile is outside ' + CFG['openclash_config_dir']
     return path
 
@@ -49,11 +49,15 @@ def emit(x)
   STDOUT.write(s)
 end
 ns = Array(c['proxies'])
-# Also collect nodes from cached proxy-providers if present
+# Also collect nodes from cached proxy-providers if present (resolve against openclash_dir first, then profile dir)
 (c['proxy-providers'] || {}).each_value do |prov|
   next unless prov.is_a?(Hash) && prov['path']
-  pfile = File.expand_path(prov['path'], File.dirname(ARGV[0]))
-  if File.file?(pfile)
+  candidates = [
+    File.expand_path(prov['path'], ARGV[1]),
+    File.expand_path(prov['path'], File.dirname(ARGV[0])),
+  ]
+  pfile = candidates.find { |f| File.file?(f) }
+  if pfile
     pd = YAML.load_file(pfile) rescue nil
     ns.concat(Array(pd['proxies'])) if pd.is_a?(Hash)
   end
@@ -69,7 +73,7 @@ emit(c.fetch('ipv6', false))
 emit(c.fetch('dns', {}).fetch('use-system-hosts', true))
 """
     code = code.replace('__F4__', CFG['fake4']).replace('__F6__', CFG['fake6'])
-    p = subprocess.run(['ruby', '-ryaml', '-e', code, str(path)], capture_output=True)
+    p = subprocess.run(['ruby', '-ryaml', '-e', code, str(path), CFG['openclash_dir']], capture_output=True)
     assert p.returncode == 0, 'YAML metadata read failed: ' + p.stderr.decode(errors='replace')
     data = p.stdout
     pos = 0

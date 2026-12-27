@@ -143,11 +143,17 @@ def build():
   type route hook output priority -160; policy accept;
   meta skgid ''' + GID + ''' return
   ct direction reply return
+  ip daddr . tcp dport @''' + SET_DNS_UP4_TCP + ''' return
+  ip daddr . udp dport @''' + SET_DNS_UP4_UDP + ''' return
+  ip6 daddr . tcp dport @''' + SET_DNS_UP6_TCP + ''' return
+  ip6 daddr . udp dport @''' + SET_DNS_UP6_UDP + ''' return
   meta l4proto { tcp, udp } th dport ''' + DNS_SET + ''' return
   ip daddr ''' + FAKE4 + ''' meta mark set ''' + MARK + ''' return
   ip6 daddr ''' + FAKE6 + ''' meta mark set ''' + MARK + ''' return
   ip daddr @''' + SET_LOCAL4 + ''' return
   ip6 daddr @''' + SET_LOCAL6 + ''' return
+  ip daddr @''' + SET_LAN4 + ''' return
+  ip6 daddr @''' + SET_LAN6 + ''' return
   ip daddr @''' + SET_CN4 + ''' return
   ip6 daddr @''' + SET_CN6 + ''' return
   meta l4proto { tcp, udp } meta mark set ''' + MARK + '''

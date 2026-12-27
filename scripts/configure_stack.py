@@ -92,6 +92,8 @@ def configure_openclash(cn_dohs, remote_dohs, ipv6_mode, disable_quic, enable_pr
     run(['uci', 'set', 'openclash.config.enable_meta_sniffer=1'], dry=dry)
     run(['uci', 'set', 'openclash.config.enable_meta_sniffer_pure_ip=1'], dry=dry)
     run(['uci', 'set', 'openclash.config.enable_meta_sniffer_custom=1'], dry=dry)
+    run(['uci', 'set', 'openclash.config.china_ip_route=1'], dry=dry)
+    run(['uci', 'set', f"openclash.config.china_ip6_route={'0' if ipv6_mode == 'disable' else '1'}"], dry=dry)
     run(['uci', 'set', f"openclash.config.disable_udp_quic={'1' if disable_quic else '0'}"], dry=dry)
 
     if ipv6_mode == 'disable':
@@ -168,8 +170,19 @@ def configure_openclash(cn_dohs, remote_dohs, ipv6_mode, disable_quic, enable_pr
     return creds
 
 
+def discover_agh_config():
+    for key in ('AdGuardHome.AdGuardHome.configpath', 'adguardhome.config.config_file'):
+        val = uci_get(key)
+        if val:
+            return val
+    for candidate in ('/etc/AdGuardHome.yaml', '/etc/adguardhome.yaml', '/etc/adguardhome/adguardhome.yaml'):
+        if pathlib.Path(candidate).is_file():
+            return candidate
+    return '/etc/AdGuardHome.yaml'
+
+
 def configure_adguardhome(dry=False):
-    agh_cfg = uci_get('AdGuardHome.AdGuardHome.configpath') or '/etc/AdGuardHome.yaml'
+    agh_cfg = discover_agh_config()
     mosdns_port = uci_get('mosdns.config.listen_port') or '5335'
     if dry:
         print(f'[dry-run] update {agh_cfg}: upstream/bootstrap=127.0.0.1:{mosdns_port}, handle_ddr=false, whois=false, add bypass-signal blocks')

@@ -104,6 +104,28 @@ def _policy_endpoints():
     return json.loads(p.read_text()).get('endpoints', [])
 
 
+def _parse_cidr_lines(text, plugin_set_name, v6=False):
+    """Extract valid IPv4/IPv6 CIDRs from ipset save format OR plain line-per-CIDR files."""
+    out = []
+    for raw in text.splitlines():
+        line = raw.split('#', 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith('add ' + plugin_set_name + ' '):
+            tok = line.split()[2]
+        elif line.startswith(('create ', 'add ', 'flush ', 'destroy ', 'swap ')):
+            continue
+        else:
+            tok = line.split()[0]
+        try:
+            net = ipaddress.ip_network(tok, strict=False)
+            if (net.version == 6) == v6:
+                out.append(str(net))
+        except ValueError:
+            continue
+    return out
+
+
 def sets():
     for name, typ, family in [
         (SET_CN4, 'hash:net', 'inet'),
@@ -118,14 +140,30 @@ def sets():
     ]:
         run(['ipset', 'create', name, typ, 'family', family, 'maxelem', '200000', '-exist'])
 
-    for src, dst, plugin in [(C['setup_cn4'], SET_CN4, C['plugin_cn4_set']),
-                             (C['setup_cn6'], SET_CN6, C['plugin_cn6_set'])]:
-        source = pathlib.Path(src)
-        txt = source.read_text() if source.exists() else run(['ipset', 'save', plugin], False).stdout
-        if sum(line.startswith('add ' + plugin + ' ') for line in txt.splitlines()) > 100:
-            entries = [line.split(' ', 2)[2]
-                       for line in txt.splitlines() if line.startswith('add ' + plugin + ' ')]
-            _swap_ipset(dst, 'hash:net', 'inet6' if dst == SET_CN6 else 'inet', entries)
+    oc_dir = pathlib.Path(C['openclash_dir'])
+    cn_sources = [
+        (SET_CN4, C['plugin_cn4_set'], False, [
+            pathlib.Path(C['setup_cn4']),
+            oc_dir / 'china_ip_route.list',
+            ROOT / 'cn4-fallback.txt',
+        ]),
+        (SET_CN6, C['plugin_cn6_set'], True, [
+            pathlib.Path(C['setup_cn6']),
+            oc_dir / 'china_ip6_route.list',
+        ]),
+    ]
+    for dst, plugin, is_v6, candidates in cn_sources:
+        entries = []
+        for cand in candidates:
+            if cand.is_file():
+                entries = _parse_cidr_lines(cand.read_text(), plugin, is_v6)
+                if len(entries) > 100:
+                    break
+        if len(entries) <= 100:
+            saved = run(['ipset', 'save', plugin], False).stdout
+            entries = _parse_cidr_lines(saved, plugin, is_v6)
+        if len(entries) > 100:
+            _swap_ipset(dst, 'hash:net', 'inet6' if is_v6 else 'inet', entries)
 
     nodes4, ep4, ep6 = [], [], []
     for e in _policy_endpoints():
@@ -298,7 +336,11 @@ def owned(binary, v6=False):
     hook(binary, 'mangle', 'PREROUTING', PREFIX + 'PRE' + suf)
 
     # 6. Mangle OUTPUT (router self TPROXY mark)
-    mangle = ['-m owner --gid-owner ' + GID + ' -j RETURN', '-m conntrack --ctdir REPLY -j RETURN']
+    mangle = [
+        '-m owner --gid-owner ' + GID + ' -j RETURN',
+        '-m conntrack --ctdir REPLY -j RETURN',
+        '-m set --match-set ' + dns_up + ' dst,dst -j RETURN',
+    ]
     mangle += ['-p ' + proto + ' --dport ' + str(p) + ' -j RETURN'
                for p, proto in _dns_pairs() + _dot_pairs()]
     mangle += ['-d ' + fake + ' -j MARK --set-xmark ' + MARK]
@@ -339,7 +381,10 @@ def local_addresses():
 
 def remove_plugin_hooks():
     self_ips = local_addresses()
-    for binary in ('iptables', 'ip6tables'):
+    ipv6_ok = bool(C.get('ipv6_supported', True))
+    binaries = ('iptables', 'ip6tables') if ipv6_ok else ('iptables',)
+    families = ('-4', '-6') if ipv6_ok else ('-4',)
+    for binary in binaries:
         data = run([binary + '-save']).stdout
         table = None
         for line in data.splitlines():
@@ -356,7 +401,7 @@ def remove_plugin_hooks():
                 run([binary, '-w', '10', '-t', table, '-D', a[1], *a[2:]], False)
 
     target_pref = str(C['rule_pref'])
-    for family in ('-4', '-6'):
+    for family in families:
         default_dst = '::/0' if family == '-6' else '0.0.0.0/0'
         run(['ip', family, 'route', 'replace', 'local', default_dst,
              'dev', 'lo', 'table', TABLE])
@@ -391,10 +436,12 @@ def main():
             load_saved_sets()
         run(['python3', C['entry_nft_guard']])
         owned('iptables')
-        owned('ip6tables', True)
+        if C.get('ipv6_supported', True):
+            owned('ip6tables', True)
         remove_plugin_hooks()
-        print('AMOC_GUARD_FIREWALL_PASS pure_tproxy=ipv4+ipv6 fail_closed=strict dns_hijack=true quic_drop=%s'
-              % str(DISABLE_QUIC).lower())
+        mode = 'ipv4+ipv6' if C.get('ipv6_supported', True) else 'ipv4-only'
+        print('AMOC_GUARD_FIREWALL_PASS pure_tproxy=%s fail_closed=strict dns_hijack=true quic_drop=%s'
+              % (mode, str(DISABLE_QUIC).lower()))
 
 
 if __name__ == '__main__':

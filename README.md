@@ -48,12 +48,18 @@ LAN Client (IPv4 / IPv6)
 
 ---
 
-## Prerequisites
+## Prerequisites & Architecture Support
 
-- OpenWrt 22.03 / 23.05 / 24.10+ (x86_64 / ARM64) with:
-  - `AdGuardHome`, `mosdns`, `luci-app-openclash` (Mihomo/Meta core) installed and running with a valid OpenClash profile
-  - `python3`, `ruby`, `ipset`, `iptables`, `ip6tables`, `nftables` (`nft`), `curl`
-  - Optional: `tcpdump` (for `amoc-guard verify --pcap-check`)
+`amoc-guard` is written in pure POSIX `/bin/sh` + Python 3 (3.6+) standard library with zero precompiled binaries — it is **fully architecture-agnostic**:
+
+- **Supported Architectures**: `x86_64`, `aarch64` / ARM64 (NanoPi R2S/R4S/R5S/R6S, MediaTek Filogic MT7981/MT7986/MT7988, Qualcomm IPQ60xx/IPQ807x, Raspberry Pi 4/5), `armv7`, `mips` / `mipsel`, `riscv64`.
+- **Supported OpenWrt Versions**: OpenWrt / ImmortalWrt / iStoreOS 22.03, 23.05, 24.10, and 25.x (`opkg` and `apk` both supported).
+- **Supported Topologies**: Both single-arm bypass gateway (旁路由) and main router (主路由), IPv4-only or dual-stack IPv4+IPv6 kernels.
+- **Required Stack & Packages**:
+  - `AdGuardHome` (both `/etc/init.d/AdGuardHome` and official lowercase `/etc/init.d/adguardhome` auto-detected), `mosdns`, `luci-app-openclash` (Mihomo/Meta core: `clash`, `clash_meta`, or `mihomo` auto-detected)
+  - `python3`, `ruby`, `ruby-yaml`, `ipset`, `iptables-nft` (or `iptables`), `ip6tables-nft` (on IPv6 kernels), `iptables-mod-tproxy`, `kmod-nft-tproxy`, `nftables` (`nft`), `ip-full`
+  - Optional: `curl`, `tcpdump` (for `amoc-guard verify --pcap-check`)
+  - Recommended minimum hardware: ≥ 256 MB RAM & ≥ 64 MB free overlay/storage (due to Python 3 + AdGuardHome + MosDNS + Mihomo running concurrently).
 
 ---
 

@@ -70,8 +70,8 @@ sys.path.insert(0, sys.argv[1])
 import rollback
 rollback.flush_owned_rules()
 PY
-        for svc in firewall mosdns openclash AdGuardHome; do
-            /etc/init.d/"$svc" restart 2>/dev/null || true
+        for svc in firewall mosdns openclash AdGuardHome adguardhome; do
+            [ -x "/etc/init.d/$svc" ] && /etc/init.d/"$svc" restart 2>/dev/null || true
         done
     fi
 fi

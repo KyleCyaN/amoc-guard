@@ -18,6 +18,7 @@ import ipaddress
 import json
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import urllib.parse
@@ -96,15 +97,18 @@ DEFAULTS = {
     'fake6': 'fdfe:dcba:9876::/64',
     'clash_gid': 65534,
     'clash_bin': 'clash',
+    'clash_bins': ['clash', 'clash_meta', 'mihomo'],
     'lan_if': 'br-lan',
     'lan_cidr4': [],
     'lan_cidr6': [],
+    'agh_service': 'AdGuardHome',
     'agh_port': 53,
     'agh_web_port': 3000,
     'mosdns_port': 5335,
     'mosdns_api_port': 9091,
     'dnsmasq_port': 5337,
     'agh_config': '/etc/AdGuardHome.yaml',
+    'ipv6_supported': True,
 }
 
 _uci_cache = {}
@@ -160,9 +164,47 @@ def _net(value, fallback):
         return fallback
 
 
+def is_relative_to(path, base):
+    """Python 3.6+ compatible, symlink-safe path containment check."""
+    try:
+        pathlib.Path(path).resolve().relative_to(pathlib.Path(base).resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def has_ipv6():
+    """Return True only when kernel IPv6 stack and ip6tables are available."""
+    return pathlib.Path('/proc/net/if_inet6').exists() and bool(shutil.which('ip6tables'))
+
+
 def clash_pids():
-    p = _run(['pidof', DEFAULTS['clash_bin']])
-    return [pid for pid in p.stdout.split() if pid.isdigit()]
+    bins = list(DEFAULTS['clash_bins'])
+    custom = ag_override('clash_bin')
+    if custom and custom not in bins:
+        bins.insert(0, custom)
+    pids = []
+    if shutil.which('pidof'):
+        for b in bins:
+            p = _run(['pidof', b])
+            for pid in p.stdout.split():
+                if pid.isdigit() and pid not in pids:
+                    pids.append(pid)
+    if pids:
+        return pids
+    # Fallback: scan /proc/*/comm when pidof is absent or binary was renamed
+    proc = pathlib.Path('/proc')
+    if proc.is_dir():
+        for entry in proc.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                comm = (entry / 'comm').read_text().strip()
+                if comm in bins or comm.startswith('clash') or comm.startswith('mihomo'):
+                    pids.append(entry.name)
+            except OSError:
+                continue
+    return pids
 
 
 def clash_runtime_config():
@@ -246,8 +288,22 @@ def mark_table_from_rules():
     return None
 
 
+def agh_service_name():
+    for name in ('AdGuardHome', 'adguardhome'):
+        if pathlib.Path('/etc/init.d/' + name).exists():
+            return name
+    return DEFAULTS['agh_service']
+
+
 def agh_config_path():
-    return uci_get('AdGuardHome.AdGuardHome.configpath') or DEFAULTS['agh_config']
+    for key in ('AdGuardHome.AdGuardHome.configpath', 'adguardhome.config.config_file'):
+        val = uci_get(key)
+        if val:
+            return val
+    for candidate in ('/etc/AdGuardHome.yaml', '/etc/adguardhome.yaml', '/etc/adguardhome/adguardhome.yaml'):
+        if pathlib.Path(candidate).is_file():
+            return candidate
+    return DEFAULTS['agh_config']
 
 
 def agh_listen_ports(cfg_path):
@@ -255,6 +311,12 @@ def agh_listen_ports(cfg_path):
         text = pathlib.Path(cfg_path).read_text()
     except OSError:
         return []
+    # Prefer the port inside the top-level `dns:` section so `http:`/`tls:` ports never shadow it
+    m_dns = re.search(r'^dns:\s*\n((?:[ \t]+.*\n|\n)*)', text, re.M)
+    if m_dns:
+        ports = [int(m.group(1)) for m in re.finditer(r'^[ \t]+port:\s*(\d+)', m_dns.group(1), re.M)]
+        if ports:
+            return ports
     return [int(m.group(1)) for m in re.finditer(r'^  port:\s*(\d+)', text, re.M)]
 
 
@@ -417,8 +479,9 @@ def resolve():
 
     take('clash_gid', clash_gid(), 'discover')
     take('lan_if', lan_ifname(), 'discover')
+    take_bool('ipv6_supported', has_ipv6(), 'discover')
     nets4 = lan_networks(4) or lan_static()
-    nets6 = lan_networks(6)
+    nets6 = lan_networks(6) if d['ipv6_supported'] else []
     take('lan_cidr4', nets4, 'discover')
     d['lan_cidr6'] = nets6
     src['lan_cidr6'] = 'discover'
@@ -427,6 +490,7 @@ def resolve():
     take('mosdns_api_port', _int(uci_get('mosdns.config.listen_port_api'), None), 'discover')
     take('dnsmasq_port', _int(uci_get('dhcp.@dnsmasq[0].port'), None), 'discover')
 
+    take('agh_service', agh_service_name(), 'discover')
     agh_cfg = agh_config_path()
     take('agh_config', agh_cfg, 'discover')
     agh_ports = agh_listen_ports(agh_cfg)

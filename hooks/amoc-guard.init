@@ -11,19 +11,21 @@ amoc_root() {
 }
 
 start_service() {
-    local root
+    local root py
     root="$(amoc_root)"
     [ -f "$root/enabled" ] || return 0
+    py="$(command -v python3 2>/dev/null || echo /usr/bin/python3)"
     procd_open_instance
-    procd_set_param command /usr/bin/python3 "$root/service.py"
+    procd_set_param command "$py" "$root/service.py"
     procd_set_param respawn
     procd_set_param stderr 1
     procd_close_instance
 }
 
 reload_service() {
-    local root
+    local root py
     root="$(amoc_root)"
     [ -f "$root/enabled" ] || return 0
-    /usr/bin/python3 "$root/firewall.py" --refresh-sets
+    py="$(command -v python3 2>/dev/null || echo /usr/bin/python3)"
+    "$py" "$root/firewall.py" --refresh-sets
 }

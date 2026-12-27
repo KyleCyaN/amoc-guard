@@ -83,7 +83,7 @@ def main():
     with open(R / 'adaptive-sync.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         source = pathlib.Path(args.source).resolve() if args.source else selected()
-        assert source.is_relative_to(C['openclash_config_dir']), \
+        assert amoc_config.is_relative_to(source, C['openclash_config_dir']), \
             'source must live under ' + C['openclash_config_dir']
         input_hash = hashlib.sha256(source.read_bytes()).hexdigest()
         meta = extract(source)
@@ -136,10 +136,18 @@ def main():
             if old_ip and old_ip not in ips:
                 ips.append(old_ip)
             typ = str(n.get('type', '')).lower()
-            protocols = (['udp'] if typ in ('hysteria', 'hysteria2', 'tuic', 'wireguard')
-                         or str(n.get('network', '')).lower() in ('quic', 'kcp') else ['tcp'])
-            if typ in ('ss', 'ssr') and str(n.get('udp', '')).lower() != 'false':
-                protocols += ['udp']
+            net = str(n.get('network', '')).lower()
+            udp_flag = str(n.get('udp', '')).lower()
+            if typ in ('hysteria', 'hysteria2', 'tuic', 'wireguard', 'masque') or net in ('quic', 'kcp'):
+                protocols = ['udp']
+            elif typ == 'mieru':
+                protocols = ['tcp', 'udp']
+            else:
+                protocols = ['tcp']
+                if typ in ('ss', 'ssr') and udp_flag != 'false':
+                    protocols.append('udp')
+                elif typ == 'socks5' and udp_flag == 'true':
+                    protocols.append('udp')
             ports = port_ranges(n)
             for ip in ips:
                 parsed = ipaddress.ip_address(ip)
@@ -229,14 +237,17 @@ def main():
                 checks = [
                     ['nft', 'list', 'table', 'inet', C['nft_table']],
                     ['iptables', '-w', '3', '-t', 'mangle', '-C', 'PREROUTING', '-j', prefix + 'PRE4'],
-                    ['ip6tables', '-w', '3', '-t', 'mangle', '-C', 'PREROUTING', '-j', prefix + 'PRE6'],
                 ]
+                fams = ['-4']
+                if C.get('ipv6_supported', True):
+                    checks.append(['ip6tables', '-w', '3', '-t', 'mangle', '-C', 'PREROUTING', '-j', prefix + 'PRE6'])
+                    fams.append('-6')
                 for cmd_args in checks:
                     if subprocess.run(cmd_args, capture_output=True).returncode != 0:
                         need_fw = True
                         break
                 if not need_fw:
-                    for fam in ('-4', '-6'):
+                    for fam in fams:
                         rtxt = subprocess.run(['ip', fam, 'rule'], capture_output=True, text=True).stdout
                         if 'fwmark ' + C['mark'] not in rtxt:
                             need_fw = True

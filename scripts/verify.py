@@ -3,10 +3,12 @@
 import argparse
 import ipaddress
 import pathlib
+import shutil
 import socket
 import struct
 import subprocess
 import sys
+import urllib.request
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -75,15 +77,19 @@ def main():
     # 2. Firewall structures
     tbl = C['nft_table']
     pre = C['chain_prefix']
+    ipv6_ok = bool(C.get('ipv6_supported', True))
     nft_ok = run(['nft', 'list', 'table', 'inet', tbl]).returncode == 0
     report('nft-table', nft_ok, f'table inet {tbl}')
     ipt4_ok = run(['iptables', '-t', 'mangle', '-C', 'PREROUTING', '-j', pre + 'PRE4']).returncode == 0
-    ipt6_ok = run(['ip6tables', '-t', 'mangle', '-C', 'PREROUTING', '-j', pre + 'PRE6']).returncode == 0
-    report('tproxy-hooks', ipt4_ok and ipt6_ok, f'{pre}PRE4 + {pre}PRE6')
+    ipt6_ok = (run(['ip6tables', '-t', 'mangle', '-C', 'PREROUTING', '-j', pre + 'PRE6']).returncode == 0) if ipv6_ok else True
+    report('tproxy-hooks', ipt4_ok and ipt6_ok, f'{pre}PRE4' + (f' + {pre}PRE6' if ipv6_ok else ' (ipv4-only)'))
 
-    # 3. No FLOWOFFLOAD & no stray utun
-    fo_cnt = run(['iptables', '-S', 'FORWARD']).stdout.count('FLOWOFFLOAD')
-    report('no-flow-offload', fo_cnt == 0, f'FLOWOFFLOAD rules={fo_cnt}')
+    # 3. No FLOWOFFLOAD (both iptables and fw4 nftables) & no stray utun
+    fo_ipt = run(['iptables', '-S', 'FORWARD']).stdout.count('FLOWOFFLOAD')
+    fo_nft = run(['nft', 'list', 'flowtables']).stdout.count('flowtable ')
+    fo_uci = run(['uci', '-q', 'get', 'firewall.@defaults[0].flow_offloading']).stdout.strip()
+    report('no-flow-offload', fo_ipt == 0 and fo_nft == 0 and fo_uci != '1',
+           f'iptables={fo_ipt} nft_flowtables={fo_nft} uci={fo_uci or "0"}')
     utun_gone = run(['ip', 'link', 'show', 'utun']).returncode != 0
     report('no-utun-conflict', utun_gone, 'pure TPROXY mode')
 
@@ -101,28 +107,49 @@ def main():
     is_real_cn4 = bool(ips_cn4) and all(ipaddress.ip_address(x) not in fake4 for x in ips_cn4)
     report('dns-domestic-v4-real', rc_cn == 0 and is_real_cn4, f'A={ips_cn4}')
 
-    # 5. Live egress & foreign ICMP block
-    c4 = run(['curl', '-4', '-sS', '--max-time', '10', 'https://api.ipify.org'])
-    report('egress-foreign-v4', c4.returncode == 0 and bool(c4.stdout.strip()), f'ip={c4.stdout.strip()}')
+    # 5. Live egress & foreign ICMP block (works with or without curl/ping6)
+    egress_ip = ''
+    if shutil.which('curl'):
+        c4 = run(['curl', '-4', '-sS', '--max-time', '10', 'https://api.ipify.org'])
+        if c4.returncode == 0:
+            egress_ip = c4.stdout.strip()
+    if not egress_ip:
+        try:
+            with urllib.request.urlopen('https://api.ipify.org', timeout=10) as r:
+                egress_ip = r.read().decode().strip()
+        except Exception:
+            egress_ip = ''
+    report('egress-foreign-v4', bool(egress_ip), f'ip={egress_ip or "(failed)"}')
 
     p_for4 = run(['ping', '-c', '1', '-W', '2', '1.1.1.1'])
     report('icmp-foreign-v4-blocked', p_for4.returncode != 0, '1.1.1.1 ping rejected')
-    p_for6 = run(['ping6', '-c', '1', '-W', '2', '2606:4700:4700::1111'])
-    report('icmp-foreign-v6-blocked', p_for6.returncode != 0, '2606:4700:4700::1111 ping6 rejected')
+    if ipv6_ok:
+        ping6_cmd = ['ping6', '-c', '1', '-W', '2', '2606:4700:4700::1111'] if shutil.which('ping6') \
+            else ['ping', '-6', '-c', '1', '-W', '2', '2606:4700:4700::1111']
+        p_for6 = run(ping6_cmd)
+        report('icmp-foreign-v6-blocked', p_for6.returncode != 0, '2606:4700:4700::1111 ping6 rejected')
     p_cn4 = run(['ping', '-c', '1', '-W', '2', '223.5.5.5'])
     report('icmp-domestic-v4-pass', p_cn4.returncode == 0, '223.5.5.5 ping ok')
 
-    # 6. Optional tcpdump check for zero outbound plaintext 53/853
+    # 6. Optional tcpdump check for zero outbound plaintext 53/853 (Python-native timeout)
     if args.pcap_check:
-        lan_if = C['lan_if']
-        lan4 = C['lan_cidr4'][0] if C.get('lan_cidr4') else '192.168.0.0/16'
-        flt = f'(port 53 or port 853) and not (net {lan4}) and not (ip6 and net fe80::/10)'
-        for net6 in C.get('lan_cidr6', []):
-            flt += f' and not (ip6 and net {net6})'
-        cap = run(['timeout', '6', 'tcpdump', '-i', lan_if, '-n', '-c', '5', flt], timeout=12)
-        leaked_lines = [l for l in cap.stdout.splitlines() if l.strip()]
-        report('pcap-zero-plaintext-dns', len(leaked_lines) == 0,
-               '0 external 53/853 packets' if not leaked_lines else f'{len(leaked_lines)} packets captured')
+        if not shutil.which('tcpdump'):
+            report('pcap-zero-plaintext-dns', False, 'tcpdump not installed')
+        else:
+            lan_if = C['lan_if']
+            lan4 = C['lan_cidr4'][0] if C.get('lan_cidr4') else '192.168.0.0/16'
+            flt = f'(port 53 or port 853) and not (net {lan4}) and not (ip6 and net fe80::/10)'
+            for net6 in C.get('lan_cidr6', []):
+                flt += f' and not (ip6 and net {net6})'
+            try:
+                cap = subprocess.run(['tcpdump', '-i', lan_if, '-n', '-c', '5', flt],
+                                     capture_output=True, text=True, timeout=6)
+                out_text = cap.stdout
+            except subprocess.TimeoutExpired as exc:
+                out_text = (exc.stdout.decode(errors='replace') if isinstance(exc.stdout, bytes) else (exc.stdout or ''))
+            leaked_lines = [l for l in out_text.splitlines() if l.strip()]
+            report('pcap-zero-plaintext-dns', len(leaked_lines) == 0,
+                   '0 external 53/853 packets' if not leaked_lines else f'{len(leaked_lines)} packets captured')
 
     if failures:
         print(f'\nVERIFICATION FAILED ({len(failures)}): ' + ', '.join(failures), file=sys.stderr)

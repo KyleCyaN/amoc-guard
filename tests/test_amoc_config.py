@@ -181,6 +181,11 @@ class TestNftGuardGeneration(unittest.TestCase):
             self.assertIn('chain input_guard {', rules)
             self.assertIn('meta nfproto ipv6 counter drop', rules)
             self.assertIn('ip daddr @doh_block4 meta l4proto { tcp, udp } th dport 443 counter reject', rules)
+            # Bootstrap DoH upstreams exempted in route_output BEFORE TPROXY mark (prevents deadlock)
+            route_section = rules.split('chain route_output {')[1].split('chain core {')[0]
+            self.assertIn('ip daddr . tcp dport @dns_up4_tcp return', route_section)
+            self.assertIn('ip6 daddr . tcp dport @dns_up6_tcp return', route_section)
+            self.assertLess(route_section.index('@dns_up4_tcp return'), route_section.index('meta mark set'))
 
 
 class TestGenericZeroHardcodeInvariants(unittest.TestCase):
@@ -377,6 +382,49 @@ class TestBundledClashRules(unittest.TestCase):
             'IP-CIDR,64.23.132.171/32',
         ):
             self.assertNotIn(forbidden, ms_set, f'Misplaced rule found in Microsoft.yaml: {forbidden}')
+
+
+class TestCrossArchPortability(unittest.TestCase):
+    def test_agh_listen_ports_prefers_dns_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp) / 'AdGuardHome.yaml'
+            p.write_text('http:\n  address: 0.0.0.0:3000\n  port: 3000\ndns:\n  bind_hosts:\n    - 0.0.0.0\n  port: 5353\n', encoding='utf-8')
+            self.assertEqual(amoc_config.agh_listen_ports(str(p)), [5353])
+
+    def test_is_relative_to_helper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp) / 'cfg'
+            base.mkdir()
+            child = base / 'sub.yaml'
+            child.write_text('proxies: []\n', encoding='utf-8')
+            outside = pathlib.Path(tmp) / 'outside.yaml'
+            outside.write_text('proxies: []\n', encoding='utf-8')
+            self.assertTrue(amoc_config.is_relative_to(child, base))
+            self.assertFalse(amoc_config.is_relative_to(outside, base))
+
+    def test_firewall_parse_cidr_lines_supports_ipset_and_plain_text(self):
+        extra = {} if 'fcntl' in sys.modules else {'fcntl': mock.MagicMock()}
+        with mock.patch.object(amoc_config, '_run', return_value=mock.Mock(stdout='', returncode=1)), \
+             mock.patch.object(amoc_config, 'uci_get', return_value=''):
+            resolved = amoc_config.resolve()
+        with mock.patch.dict(sys.modules, extra), \
+             mock.patch.object(amoc_config, 'cfg', return_value=resolved):
+            fw = importlib.reload(sys.modules['firewall']) if 'firewall' in sys.modules else importlib.import_module('firewall')
+        sample = '\n'.join([
+            'create china_ip_route hash:net family inet',
+            'add china_ip_route 203.0.113.0/24',
+            '198.51.100.0/24',
+            '# comment line',
+            '2001:db8::/32',
+            'not-a-cidr',
+        ])
+        self.assertEqual(fw._parse_cidr_lines(sample, 'china_ip_route', v6=False), ['203.0.113.0/24', '198.51.100.0/24'])
+        self.assertEqual(fw._parse_cidr_lines(sample, 'china_ip_route', v6=True), ['2001:db8::/32'])
+
+    def test_sysctl_template_uses_dynamic_lan_if_placeholder(self):
+        tpl = (REPO_ROOT / 'templates' / 'sysctl-99-amoc-guard.conf').read_text(encoding='utf-8')
+        self.assertIn('__LAN_IF__', tpl)
+        self.assertNotIn('br-lan', tpl)
 
 
 if __name__ == '__main__':

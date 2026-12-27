@@ -5,7 +5,7 @@ ROOT="$(uci -q get amoc-guard.@amoc-guard[0].root 2>/dev/null || uci -q get amoc
 [ -n "$ROOT" ] || ROOT="/etc/amoc-guard"
 case "$ACTION" in
     ifup|ifupdate)
-        [ "$INTERFACE" = "lan" ] && /sbin/sysctl -p /etc/sysctl.d/99-amoc-guard.conf >/dev/null 2>&1
+        [ "$INTERFACE" = "lan" ] && command -v sysctl >/dev/null 2>&1 && sysctl -p /etc/sysctl.d/99-amoc-guard.conf >/dev/null 2>&1
         [ -x "$ROOT/firewall-hook.sh" ] && "$ROOT/firewall-hook.sh"
         ;;
 esac

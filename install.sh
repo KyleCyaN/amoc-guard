@@ -76,16 +76,40 @@ die() { printf '[amoc-guard][ERROR] %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "Please run install.sh as root on your OpenWrt router."
 
-# --- 1. Preflight checks ---
-log "Running preflight checks..."
-for bin in python3 ruby ipset iptables ip6tables nft uci ip; do
-    command -v "$bin" >/dev/null 2>&1 || die "Missing required command: $bin"
+# --- 1. Preflight checks (architecture-agnostic: x86_64/arm64/armv7/mips/riscv64) ---
+log "Running preflight checks (arch=$(uname -m))..."
+MISSING_BINS=""
+for bin in python3 ruby ipset iptables nft uci ip; do
+    command -v "$bin" >/dev/null 2>&1 || MISSING_BINS="$MISSING_BINS $bin"
 done
-for svc in openclash mosdns AdGuardHome firewall; do
+if [ -n "$MISSING_BINS" ]; then
+    if command -v apk >/dev/null 2>&1; then
+        PM_HINT="apk add python3 ruby ruby-yaml ipset iptables-nft ip6tables-nft iptables-mod-tproxy kmod-nft-tproxy nftables ip-full"
+    else
+        PM_HINT="opkg update && opkg install python3 ruby ruby-yaml ipset iptables-nft ip6tables-nft iptables-mod-tproxy kmod-nft-tproxy nftables ip-full"
+    fi
+    die "Missing required command(s):$MISSING_BINS (hint: $PM_HINT)"
+fi
+ruby -ryaml -e 'exit 0' >/dev/null 2>&1 || die "Ruby YAML library missing (install ruby-yaml)."
+if [ -e /proc/net/if_inet6 ] && ! command -v ip6tables >/dev/null 2>&1; then
+    die "Kernel has IPv6 enabled but ip6tables is missing (install ip6tables-nft or ip6tables)."
+fi
+
+# Detect AdGuardHome init script case-insensitively (AdGuardHome vs official OpenWrt adguardhome)
+AGH_SVC=""
+for cand in AdGuardHome adguardhome; do
+    if [ -x "/etc/init.d/$cand" ]; then
+        AGH_SVC="$cand"
+        break
+    fi
+done
+[ -n "$AGH_SVC" ] || die "Missing OpenWrt service: /etc/init.d/AdGuardHome (or /etc/init.d/adguardhome)"
+for svc in openclash mosdns firewall; do
     [ -x "/etc/init.d/$svc" ] || die "Missing OpenWrt service: /etc/init.d/$svc"
 done
 OC_PROFILE="$(uci -q get openclash.config.config_path || true)"
 [ -n "$OC_PROFILE" ] && [ -f "$OC_PROFILE" ] || die "OpenClash config_path is missing or not a file: $OC_PROFILE"
+PY_BIN="$(command -v python3)"
 
 # Detect legacy net-hardening / quicblock conflicts
 if [ -f /etc/net-hardening/enabled ] || [ -x /etc/init.d/quicblock ]; then
@@ -149,8 +173,13 @@ chmod 700 "$INSTALL_DIR"
 for cfg in openclash mosdns firewall network dhcp amoc-guard; do
     [ -f "/etc/config/$cfg" ] && cp -a "/etc/config/$cfg" "$BACKUP_DIR/config/"
 done
-AGH_CFG="$(uci -q get AdGuardHome.AdGuardHome.configpath || echo /etc/AdGuardHome.yaml)"
-[ -f "$AGH_CFG" ] && cp -a "$AGH_CFG" "$BACKUP_DIR/AdGuardHome.yaml"
+AGH_CFG="$(uci -q get AdGuardHome.AdGuardHome.configpath || uci -q get adguardhome.config.config_file || true)"
+if [ -z "$AGH_CFG" ]; then
+    for cand in /etc/AdGuardHome.yaml /etc/adguardhome.yaml /etc/adguardhome/adguardhome.yaml; do
+        [ -f "$cand" ] && { AGH_CFG="$cand"; break; }
+    done
+fi
+[ -n "$AGH_CFG" ] && [ -f "$AGH_CFG" ] && cp -a "$AGH_CFG" "$BACKUP_DIR/AdGuardHome.yaml"
 [ -d /etc/mosdns/rule ] && cp -a /etc/mosdns/rule/* "$BACKUP_DIR/mosdns-rule/" 2>/dev/null || true
 [ -d /etc/openclash/custom ] && cp -a /etc/openclash/custom/* "$BACKUP_DIR/openclash-custom/" 2>/dev/null || true
 ln -sfn "$BACKUP_DIR" "$INSTALL_DIR/latest-backup"
@@ -161,7 +190,7 @@ if [ "$MIGRATE_LEGACY" = "1" ]; then
     if [ -x /etc/init.d/quicblock ]; then
         /etc/init.d/quicblock stop 2>/dev/null || true
         /etc/init.d/quicblock disable 2>/dev/null || true
-        pkill -f '/usr/share/quicblock/run.sh' 2>/dev/null || true
+        command -v pkill >/dev/null 2>&1 && pkill -f '/usr/share/quicblock/run.sh' 2>/dev/null || true
     fi
     if [ -x /etc/init.d/net-hardening ]; then
         /etc/init.d/net-hardening stop 2>/dev/null || true
@@ -204,10 +233,18 @@ cp -f "$SCRIPT_DIR/hooks/amoc-guard.init" /etc/init.d/amoc-guard
 sed -i 's/\r$//' /etc/init.d/amoc-guard
 chmod 755 /etc/init.d/amoc-guard
 
+# Seed bundled CN IPv4 fallback CIDR list (used only if OpenClash china_ip_route.ipset is absent)
+if [ -f "$SCRIPT_DIR/rules/mosdns/CNCIDR.txt" ]; then
+    cp -f "$SCRIPT_DIR/rules/mosdns/CNCIDR.txt" "$INSTALL_DIR/cn4-fallback.txt"
+    sed -i 's/\r$//' "$INSTALL_DIR/cn4-fallback.txt"
+    chmod 600 "$INSTALL_DIR/cn4-fallback.txt"
+fi
+
+# Render sysctl dynamically for discovered LAN interface (never hardcode br-lan)
+LAN_IF="$("$PY_BIN" "$INSTALL_DIR/amoc_config.py" --get lan_if 2>/dev/null || echo br-lan)"
 mkdir -p /etc/sysctl.d
-cp -f "$SCRIPT_DIR/templates/sysctl-99-amoc-guard.conf" /etc/sysctl.d/99-amoc-guard.conf
-sed -i 's/\r$//' /etc/sysctl.d/99-amoc-guard.conf
-/sbin/sysctl -p /etc/sysctl.d/99-amoc-guard.conf >/dev/null 2>&1 || true
+sed "s|__LAN_IF__|$LAN_IF|g" "$SCRIPT_DIR/templates/sysctl-99-amoc-guard.conf" | tr -d '\r' > /etc/sysctl.d/99-amoc-guard.conf
+command -v sysctl >/dev/null 2>&1 && sysctl -p /etc/sysctl.d/99-amoc-guard.conf >/dev/null 2>&1 || true
 
 # --- 6. Register UCI, firewall include, OpenClash hook, and cron ---
 log "Registering UCI config, firewall include, OpenClash hook, and cron..."
@@ -237,7 +274,7 @@ EOF
 chmod 700 /etc/openclash/custom/openclash_custom_firewall_rules.sh
 
 # Ensure cron job for 15-min encrypted DoH node endpoint sync
-CRON_LINE="*/15 * * * * /usr/bin/python3 $INSTALL_DIR/adaptive_sync.py --apply >> /tmp/amoc_sync.log 2>&1"
+CRON_LINE="*/15 * * * * $PY_BIN $INSTALL_DIR/adaptive_sync.py --apply >> /tmp/amoc_sync.log 2>&1"
 touch /etc/crontabs/root
 grep -v 'adaptive_sync.py' /etc/crontabs/root > /etc/crontabs/root.amoc-tmp || true
 printf '%s\n' "$CRON_LINE" >> /etc/crontabs/root.amoc-tmp
@@ -271,27 +308,31 @@ python3 "$INSTALL_DIR/firewall.py" --refresh-sets
 /etc/init.d/openclash restart
 /etc/init.d/amoc-guard enable
 /etc/init.d/amoc-guard restart
-/etc/init.d/AdGuardHome restart
+/etc/init.d/"$AGH_SVC" restart
 
 log "Waiting for Clash, MosDNS, and AdGuardHome DNS readiness (up to 120s)..."
-python3 - "$INSTALL_DIR" << 'PY'
+"$PY_BIN" - "$INSTALL_DIR" << 'PY'
 import socket, struct, sys, time
 sys.path.insert(0, sys.argv[1])
 import amoc_config
 
 C = amoc_config.cfg()
+lan_ip = amoc_config.uci_get('network.lan.ipaddr') or ''
 def dns_ok(port):
     pkt = struct.pack('!6H', 0x4321, 0x0100, 1, 0, 0, 0) + b'\x03www\x05baidu\x03com\x00' + struct.pack('!HH', 1, 1)
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.settimeout(2)
-    try:
-        s.sendto(pkt, ('127.0.0.1', port))
-        d, _ = s.recvfrom(4096)
-        return len(d) >= 12 and (struct.unpack('!H', d[2:4])[0] & 15) == 0
-    except Exception:
-        return False
-    finally:
-        s.close()
+    for host in [h for h in ('127.0.0.1', lan_ip) if h]:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(2)
+        try:
+            s.sendto(pkt, (host, port))
+            d, _ = s.recvfrom(4096)
+            if len(d) >= 12 and (struct.unpack('!H', d[2:4])[0] & 15) == 0:
+                return True
+        except Exception:
+            pass
+        finally:
+            s.close()
+    return False
 
 deadline = time.time() + 120
 for port, name in [(C['dns_port'], 'Clash'), (C['mosdns_port'], 'MosDNS'), (C['agh_port'], 'AdGuardHome')]:
