@@ -425,6 +425,30 @@ class TestCrossArchPortability(unittest.TestCase):
         tpl = (REPO_ROOT / 'templates' / 'sysctl-99-amoc-guard.conf').read_text(encoding='utf-8')
         self.assertIn('__LAN_IF__', tpl)
         self.assertNotIn('br-lan', tpl)
+        for udp_key in (
+            'net.core.rmem_max=8388608',
+            'net.core.wmem_max=8388608',
+            'net.netfilter.nf_conntrack_udp_timeout=60',
+            'net.netfilter.nf_conntrack_udp_timeout_stream=180',
+        ):
+            self.assertIn(udp_key, tpl)
+
+    def test_fps_yaml_includes_gameloft_mc5_cidrs_and_asn(self):
+        fps = {
+            l.strip()[2:].strip()
+            for l in (REPO_ROOT / 'rules' / 'clash' / 'FPS.yaml').read_text(encoding='utf-8').splitlines()
+            if l.strip().startswith('- ')
+        }
+        for req in (
+            'DOMAIN-SUFFIX,gameloft.com',
+            'DOMAIN-KEYWORD,gameloft',
+            'IP-CIDR,162.244.88.0/22,no-resolve',
+            'IP-CIDR,198.136.44.0/22,no-resolve',
+            'IP-CIDR,208.71.184.0/22,no-resolve',
+            'IP-CIDR6,2620:10b:b000::/44,no-resolve',
+            'IP-ASN,11807,no-resolve',
+        ):
+            self.assertIn(req, fps)
 
     def test_configure_openclash_locks_pure_tproxy_and_udp_proxy(self):
         calls = []

@@ -253,7 +253,7 @@ Expected final output: `AMOC_GUARD_VERIFY_ALL_PASS`.
 | [`Bilibili.yaml`](rules/clash/Bilibili.yaml) | 135 | Bilibili domestic & international domains, CDNs, IP-CIDRs |
 | [`Minecraft.yaml`](rules/clash/Minecraft.yaml) | 181 | Mojang/Minecraft domains & server CIDRs |
 | [`XboxLive.yaml`](rules/clash/XboxLive.yaml) | 26 | Xbox Live, Game Pass, PlayFab |
-| [`FPS.yaml`](rules/clash/FPS.yaml) | 14 | EFT/Tarkov, PUBG/Krafton, Valve UDP game ports |
+| [`FPS.yaml`](rules/clash/FPS.yaml) | 24 | Gameloft / Modern Combat 5 (ARIN `GAMEL-2` CIDRs + `AS11807`), EFT/Tarkov, PUBG/Krafton, Valve UDP game ports |
 | [`Kaspersky.yaml`](rules/clash/Kaspersky.yaml) | 31 | Kaspersky update/activation/KSN domains & IPs |
 | [`SpeedTest.yaml`](rules/clash/SpeedTest.yaml) | 19 | Ookla Speedtest, Cloudflare Speed, Fast.com, LibreSpeed, nPerf |
 | [`Pixiv.yaml`](rules/clash/Pixiv.yaml) | 13 | Pixiv, Fanbox, Booth, `pximg.net` |

@@ -253,7 +253,7 @@ amoc-guard audit
 | [`Bilibili.yaml`](rules/clash/Bilibili.yaml) | 135 | 哔哩哔哩国内外域名、CDN、IP 段 |
 | [`Minecraft.yaml`](rules/clash/Minecraft.yaml) | 181 | Mojang/Minecraft 域名与服务器 CIDR |
 | [`XboxLive.yaml`](rules/clash/XboxLive.yaml) | 26 | Xbox Live、Game Pass、PlayFab |
-| [`FPS.yaml`](rules/clash/FPS.yaml) | 14 | 逃离塔科夫、PUBG/Krafton、Valve UDP 游戏端口 |
+| [`FPS.yaml`](rules/clash/FPS.yaml) | 24 | Gameloft / Modern Combat 5（ARIN `GAMEL-2` 全量 CIDR + `AS11807`）、逃离塔科夫、PUBG/Krafton、Valve UDP 游戏端口 |
 | [`Kaspersky.yaml`](rules/clash/Kaspersky.yaml) | 31 | 卡巴斯基更新、激活与 KSN 域名及 IP |
 | [`SpeedTest.yaml`](rules/clash/SpeedTest.yaml) | 19 | Ookla Speedtest、Cloudflare 测速、Fast.com、LibreSpeed、nPerf |
 | [`Pixiv.yaml`](rules/clash/Pixiv.yaml) | 13 | Pixiv、Fanbox、Booth、`pximg.net` |
