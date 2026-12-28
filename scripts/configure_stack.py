@@ -233,6 +233,39 @@ def find_lan_firewall_zone():
     return ''
 
 
+def configure_openclash_keepalive(keep_alive_idle=30, keep_alive_interval=10,
+                                  yml_change_path='/usr/share/openclash/yml_change.sh', dry=False):
+    """Tune OpenClash's default keep-alive-idle (600s -> 30s) & interval (15s -> 10s).
+
+    Never touches user subscription YAMLs; only updates OpenClash's default fallback
+    values in yml_change.sh (creating a one-time .bak.amoc-guard backup).
+    """
+    p = pathlib.Path(yml_change_path)
+    if not p.is_file():
+        return False
+    orig = p.read_text(encoding='utf-8', errors='replace')
+    updated = re.sub(
+        r"Value\['keep-alive-interval'\]\s*=\s*\d+",
+        f"Value['keep-alive-interval'] = {int(keep_alive_interval)}",
+        orig,
+    )
+    updated = re.sub(
+        r"Value\['keep-alive-idle'\]\s*=\s*\d+",
+        f"Value['keep-alive-idle'] = {int(keep_alive_idle)}",
+        updated,
+    )
+    if updated == orig:
+        return False
+    if dry:
+        print(f'[dry-run] tune {p}: keep-alive-interval={keep_alive_interval}, keep-alive-idle={keep_alive_idle}')
+        return True
+    bak = p.with_name(p.name + '.bak.amoc-guard')
+    if not bak.exists():
+        shutil.copy2(p, bak)
+    p.write_text(updated, encoding='utf-8')
+    return True
+
+
 def configure_system_firewall(disable_flow_offload, ipv6_mode, keep_lan_ra=False,
                               enable_mtu_fix=True, dry=False):
     fw_changed = False
@@ -276,6 +309,7 @@ def main():
     p.add_argument('--keep-flow-offload', dest='disable_flow_offload', action='store_false')
     p.add_argument('--keep-lan-ra', action='store_true', default=False)
     p.add_argument('--no-mtu-fix', dest='enable_mtu_fix', action='store_false', default=True)
+    p.add_argument('--keep-oc-keepalive', dest='tune_oc_keepalive', action='store_false', default=True)
     p.add_argument('--enable-proxy-auth', action='store_true', default=False)
     p.add_argument('--rotate-dashboard-pass', action='store_true', default=False)
     p.add_argument('--templates-dir', required=True)
@@ -292,6 +326,8 @@ def main():
         args.enable_proxy_auth, args.rotate_dashboard_pass, tpl, args.dry_run,
     )
     configure_adguardhome(args.dry_run)
+    if args.tune_oc_keepalive:
+        configure_openclash_keepalive(dry=args.dry_run)
     configure_system_firewall(
         args.disable_flow_offload, args.ipv6_mode,
         keep_lan_ra=args.keep_lan_ra, enable_mtu_fix=args.enable_mtu_fix, dry=args.dry_run,

@@ -15,6 +15,7 @@ Commands:
   sync [--refresh]      Resolve OpenClash proxy nodes via encrypted DoH and sync firewall if drifted
   apply                 Re-apply nftables + iptables/ip6tables fail-closed TPROXY rules
   verify [--pcap-check] Run end-to-end DNS, egress, ICMP, QUIC, and anti-leak verification
+  reaper                Show idle-connection reaper status, counters, and recent kills
   dump [--json]         Dump all dynamically discovered amoc-guard configuration keys
   rollback [dir]        Flush owned rules and restore timestamped configuration backup
 EOF
@@ -39,6 +40,9 @@ case "$cmd" in
         ;;
     verify)
         exec python3 "$ROOT/verify.py" "$@"
+        ;;
+    reaper)
+        exec python3 "$ROOT/conn_reaper.py" "${@:-status}"
         ;;
     rollback)
         exec python3 "$ROOT/rollback.py" "$@"

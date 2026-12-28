@@ -184,6 +184,8 @@ cd /tmp/amoc-guard
 | `--keep-flow-offload` | off (`flow_offloading=0` + `turboacc`) | Do not disable firewall / TurboACC flow offloading |
 | `--keep-lan-ra` | off (auto-disabled on bypass gateways) | Do not auto-disable `dhcp.lan.{ra,dhcpv6,ndp}` when `network.lan.gateway` is set |
 | `--no-mtu-fix` | off (`mtu_fix=1` on LAN zone) | Do not enable LAN zone `mtu_fix=1` (TCPMSS clamping for PPPoE MTU 1492) |
+| `--no-conn-reaper` | off (`oc-conn-reaper` enabled) | Do not install/enable the active idle-connection reaper daemon |
+| `--keep-oc-keepalive` | off (`keep-alive-idle=30`, `interval=10`) | Do not shorten OpenClash default `keep-alive-idle` (`600s` -> `30s`) |
 | `--no-block-client-doh` | off (blocked) | Allow LAN clients to reach domestic DoH `:443` directly |
 | `--enable-proxy-auth` | off | Enable random 20-char auth on OpenClash HTTP/SOCKS/Mixed ports |
 | `--rotate-dashboard-pass` | off | Rotate OpenClash dashboard secret to a random 20-char password |
@@ -400,6 +402,7 @@ amoc-guard/
 │   ├── nft_guard.py                 # Independent fail-closed nftables table generator
 │   ├── firewall.py                  # Independent iptables/ip6tables TPROXY & fail-closed owner
 │   ├── service.py                   # Procd self-healing watchdog
+│   ├── conn_reaper.py               # Active zero-traffic/idle OpenClash connection reaper
 │   └── rollback.py                  # Atomic flush & backup restoration helper
 ├── scripts/
 │   ├── amoc-guard                   # Unified CLI installed to /usr/bin/amoc-guard
@@ -412,10 +415,11 @@ amoc-guard/
 ├── hooks/
 │   ├── firewall-hook.sh             # OpenWrt firewall & OpenClash custom hook entrypoint
 │   ├── 99-amoc-guard.hotplug        # Dynamic LAN IPv4/IPv6 prefix & sysctl refresh
-│   └── amoc-guard.init              # /etc/init.d/amoc-guard procd service
+│   ├── amoc-guard.init              # /etc/init.d/amoc-guard procd service
+│   └── oc-conn-reaper.init          # /etc/init.d/oc-conn-reaper procd idle-reaper service
 ├── templates/                       # Subscription-agnostic rules, sniffer, sysctl & UCI templates
 └── tests/
-    └── test_amoc_config.py          # Cross-platform offline unit test suite (26 tests)
+    └── test_amoc_config.py          # Cross-platform offline unit test suite (28 tests)
 ```
 
 Run the cross-platform offline unit tests on Linux, macOS, Windows, or OpenWrt:

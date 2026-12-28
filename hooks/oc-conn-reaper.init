@@ -1,0 +1,24 @@
+#!/bin/sh /etc/rc.common
+# /etc/init.d/oc-conn-reaper — procd idle-connection reaper for OpenClash (Mihomo)
+USE_PROCD=1
+START=99
+STOP=10
+
+amoc_root() {
+    local r
+    r="$(uci -q get amoc-guard.@amoc-guard[0].root 2>/dev/null || uci -q get amoc-guard.main.root 2>/dev/null || true)"
+    [ -n "$r" ] && echo "$r" || echo "/etc/amoc-guard"
+}
+
+start_service() {
+    local root py
+    root="$(amoc_root)"
+    [ -f "$root/conn_reaper.py" ] || return 0
+    py="$(command -v python3 2>/dev/null || echo /usr/bin/python3)"
+    procd_open_instance
+    procd_set_param command "$py" -u "$root/conn_reaper.py" run
+    procd_set_param respawn 3600 5 0
+    procd_set_param stdout 1
+    procd_set_param stderr 1
+    procd_close_instance
+}

@@ -184,6 +184,8 @@ cd /tmp/amoc-guard
 | `--keep-flow-offload` | 关闭（默认关闭防火墙与 TurboACC 流卸载） | 不关闭防火墙及 `turboacc` 流卸载 |
 | `--keep-lan-ra` | 关闭（旁路由默认自动禁用） | 旁路由检测到 `network.lan.gateway` 时不自动禁用 `dhcp.lan.{ra,dhcpv6,ndp}` |
 | `--no-mtu-fix` | 关闭（默认开启 LAN 区域 `mtu_fix=1`） | 不自动为 LAN 防火墙区域开启 `mtu_fix=1`（PPPoE MTU 1492 TCPMSS 钳制） |
+| `--no-conn-reaper` | 关闭（默认启用 `oc-conn-reaper`） | 不安装/启用空闲连接主动收割守护进程 |
+| `--keep-oc-keepalive` | 关闭（默认 `keep-alive-idle=30`、`interval=10`） | 不缩短 OpenClash 默认 `keep-alive-idle`（`600s` -> `30s`） |
 | `--no-block-client-doh` | 关闭（默认拦截） | 允许局域网终端直连国内 DoH `:443` |
 | `--enable-proxy-auth` | 关闭 | 为 OpenClash HTTP/SOCKS/Mixed 端口开启 20 位强随机认证 |
 | `--rotate-dashboard-pass` | 关闭 | 轮换 OpenClash 面板密钥为 20 位强随机密码 |
@@ -400,6 +402,7 @@ amoc-guard/
 │   ├── nft_guard.py                 # 独立 Fail-Closed nftables 规则表生成器
 │   ├── firewall.py                  # 独立 iptables/ip6tables TPROXY 与防泄露守护
 │   ├── service.py                   # procd 自愈守护进程
+│   ├── conn_reaper.py               # OpenClash 零流量空闲连接主动收割守护
 │   └── rollback.py                  # 原子清理与备份恢复工具
 ├── scripts/
 │   ├── amoc-guard                   # 安装至 /usr/bin/amoc-guard 的统一 CLI
@@ -412,10 +415,11 @@ amoc-guard/
 ├── hooks/
 │   ├── firewall-hook.sh             # OpenWrt 防火墙与 OpenClash 自定义钩子入口
 │   ├── 99-amoc-guard.hotplug        # 接口事件触发 LAN IPv4/IPv6 前缀与 sysctl 刷新
-│   └── amoc-guard.init              # /etc/init.d/amoc-guard procd 服务脚本
+│   ├── amoc-guard.init              # /etc/init.d/amoc-guard procd 服务脚本
+│   └── oc-conn-reaper.init          # /etc/init.d/oc-conn-reaper 空闲连接收割服务脚本
 ├── templates/                       # 订阅无关的自定义规则、嗅探器、sysctl 与 UCI 模板
 └── tests/
-    └── test_amoc_config.py          # 跨平台离线单元测试套件（26 项）
+    └── test_amoc_config.py          # 跨平台离线单元测试套件（28 项）
 ```
 
 可在 Linux、macOS、Windows 或 OpenWrt 上直接运行离线单元测试：

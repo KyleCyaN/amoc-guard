@@ -11,6 +11,8 @@ DISABLE_QUIC="1"
 DISABLE_FLOW_OFFLOAD="1"
 KEEP_LAN_RA="0"
 ENABLE_MTU_FIX="1"
+ENABLE_CONN_REAPER="1"
+TUNE_OC_KEEPALIVE="1"
 BLOCK_CLIENT_DOH="1"
 ENABLE_PROXY_AUTH="0"
 ROTATE_DASH_PASS="0"
@@ -37,6 +39,8 @@ Options:
   --keep-flow-offload       Do not disable firewall/turboacc flow offloading
   --keep-lan-ra             Do not auto-disable dhcp.lan.ra/dhcpv6 on bypass gateways
   --no-mtu-fix              Do not enable LAN zone mtu_fix=1 (TCPMSS clamping)
+  --no-conn-reaper          Do not install/enable oc-conn-reaper idle-connection reaper
+  --keep-oc-keepalive       Do not shorten OpenClash default keep-alive-idle (600s -> 30s)
   --no-block-client-doh     Allow LAN clients to connect directly to domestic DoH :443
   --enable-proxy-auth       Enable random strong auth on OpenClash HTTP/SOCKS/Mixed ports
   --rotate-dashboard-pass   Rotate OpenClash dashboard secret to a random 20-char password
@@ -59,6 +63,8 @@ while [ $# -gt 0 ]; do
         --keep-flow-offload)    DISABLE_FLOW_OFFLOAD="0"; shift ;;
         --keep-lan-ra)          KEEP_LAN_RA="1"; shift ;;
         --no-mtu-fix)           ENABLE_MTU_FIX="0"; shift ;;
+        --no-conn-reaper)       ENABLE_CONN_REAPER="0"; shift ;;
+        --keep-oc-keepalive)    TUNE_OC_KEEPALIVE="0"; shift ;;
         --no-block-client-doh)  BLOCK_CLIENT_DOH="0"; shift ;;
         --enable-proxy-auth)    ENABLE_PROXY_AUTH="1"; shift ;;
         --rotate-dashboard-pass) ROTATE_DASH_PASS="1"; shift ;;
@@ -140,6 +146,8 @@ cat << EOF
   Disable flowoffload: $DISABLE_FLOW_OFFLOAD
   LAN zone mtu_fix   : $ENABLE_MTU_FIX
   Keep LAN IPv6 RA   : $KEEP_LAN_RA
+  Idle conn reaper   : $ENABLE_CONN_REAPER
+  Tune OC keep-alive : $TUNE_OC_KEEPALIVE
   Enable proxy auth  : $ENABLE_PROXY_AUTH
   Rotate dash pass   : $ROTATE_DASH_PASS
   Configure stack    : $CONFIGURE_STACK
@@ -165,6 +173,7 @@ if [ "$DRY_RUN" = "1" ]; then
         [ "$DISABLE_FLOW_OFFLOAD" = "0" ] && STACK_ARGS="$STACK_ARGS --keep-flow-offload"
         [ "$KEEP_LAN_RA" = "1" ] && STACK_ARGS="$STACK_ARGS --keep-lan-ra"
         [ "$ENABLE_MTU_FIX" = "0" ] && STACK_ARGS="$STACK_ARGS --no-mtu-fix"
+        [ "$TUNE_OC_KEEPALIVE" = "0" ] && STACK_ARGS="$STACK_ARGS --keep-oc-keepalive"
         [ "$ENABLE_PROXY_AUTH" = "1" ] && STACK_ARGS="$STACK_ARGS --enable-proxy-auth"
         [ "$ROTATE_DASH_PASS" = "1" ] && STACK_ARGS="$STACK_ARGS --rotate-dashboard-pass"
         # shellcheck disable=SC2086
@@ -218,7 +227,7 @@ fi
 
 # --- 5. Deploy runtime files ---
 log "Deploying amoc-guard runtime into $INSTALL_DIR..."
-for f in amoc_config.py adaptive_common.py adaptive_sync.py nft_guard.py firewall.py service.py rollback.py; do
+for f in amoc_config.py adaptive_common.py adaptive_sync.py nft_guard.py firewall.py service.py rollback.py conn_reaper.py; do
     cp -f "$SCRIPT_DIR/core/$f" "$INSTALL_DIR/$f"
     sed -i 's/\r$//' "$INSTALL_DIR/$f"
     chmod 700 "$INSTALL_DIR/$f"
@@ -242,6 +251,13 @@ chmod 755 /etc/hotplug.d/iface/99-amoc-guard
 cp -f "$SCRIPT_DIR/hooks/amoc-guard.init" /etc/init.d/amoc-guard
 sed -i 's/\r$//' /etc/init.d/amoc-guard
 chmod 755 /etc/init.d/amoc-guard
+
+if [ "$ENABLE_CONN_REAPER" = "1" ]; then
+    cp -f "$SCRIPT_DIR/hooks/oc-conn-reaper.init" /etc/init.d/oc-conn-reaper
+    sed -i 's/\r$//' /etc/init.d/oc-conn-reaper
+    chmod 755 /etc/init.d/oc-conn-reaper
+    ln -sf "$INSTALL_DIR/conn_reaper.py" /usr/bin/oc-conn-reaper
+fi
 
 # Seed bundled CN IPv4 fallback CIDR list (used only if OpenClash china_ip_route.ipset is absent)
 if [ -f "$SCRIPT_DIR/rules/mosdns/CNCIDR.txt" ]; then
@@ -299,6 +315,7 @@ if [ "$CONFIGURE_STACK" = "1" ]; then
     [ "$DISABLE_FLOW_OFFLOAD" = "0" ] && STACK_ARGS="$STACK_ARGS --keep-flow-offload"
     [ "$KEEP_LAN_RA" = "1" ] && STACK_ARGS="$STACK_ARGS --keep-lan-ra"
     [ "$ENABLE_MTU_FIX" = "0" ] && STACK_ARGS="$STACK_ARGS --no-mtu-fix"
+    [ "$TUNE_OC_KEEPALIVE" = "0" ] && STACK_ARGS="$STACK_ARGS --keep-oc-keepalive"
     [ "$ENABLE_PROXY_AUTH" = "1" ] && STACK_ARGS="$STACK_ARGS --enable-proxy-auth"
     [ "$ROTATE_DASH_PASS" = "1" ] && STACK_ARGS="$STACK_ARGS --rotate-dashboard-pass"
     # shellcheck disable=SC2086
@@ -318,9 +335,16 @@ log "Reloading firewall, odhcpd, MosDNS, OpenClash, amoc-guard watchdog, and AdG
 [ -x /etc/init.d/odhcpd ] && (/etc/init.d/odhcpd reload 2>/dev/null || /etc/init.d/odhcpd restart 2>/dev/null || true)
 python3 "$INSTALL_DIR/firewall.py" --refresh-sets
 /etc/init.d/mosdns restart
+# Clear generated OpenClash runtime YAML cache (never touches source profile) so updated keep-alive/DoH take effect
+OC_RUNTIME="/etc/openclash/$(basename "$OC_PROFILE")"
+[ "$OC_RUNTIME" != "$OC_PROFILE" ] && rm -f "$OC_RUNTIME"
 /etc/init.d/openclash restart
 /etc/init.d/amoc-guard enable
 /etc/init.d/amoc-guard restart
+if [ "$ENABLE_CONN_REAPER" = "1" ] && [ -x /etc/init.d/oc-conn-reaper ]; then
+    /etc/init.d/oc-conn-reaper enable
+    /etc/init.d/oc-conn-reaper restart
+fi
 /etc/init.d/"$AGH_SVC" restart
 
 log "Waiting for Clash, MosDNS, and AdGuardHome DNS readiness (up to 120s)..."

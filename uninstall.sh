@@ -41,10 +41,18 @@ if [ "$ASSUME_YES" != "1" ]; then
     esac
 fi
 
-echo "[amoc-guard] Stopping watchdog & disabling hooks..."
+echo "[amoc-guard] Stopping watchdog, conn-reaper & disabling hooks..."
 /etc/init.d/amoc-guard stop 2>/dev/null || true
 /etc/init.d/amoc-guard disable 2>/dev/null || true
-rm -f "$ROOT/enabled" /etc/init.d/amoc-guard /etc/hotplug.d/iface/99-amoc-guard /etc/sysctl.d/99-amoc-guard.conf /usr/bin/amoc-guard
+/etc/init.d/oc-conn-reaper stop 2>/dev/null || true
+/etc/init.d/oc-conn-reaper disable 2>/dev/null || true
+rm -f "$ROOT/enabled" /etc/init.d/amoc-guard /etc/init.d/oc-conn-reaper \
+      /etc/hotplug.d/iface/99-amoc-guard /etc/sysctl.d/99-amoc-guard.conf \
+      /usr/bin/amoc-guard /usr/bin/oc-conn-reaper /tmp/oc-conn-reaper.status.json
+
+if [ -f /usr/share/openclash/yml_change.sh.bak.amoc-guard ]; then
+    mv -f /usr/share/openclash/yml_change.sh.bak.amoc-guard /usr/share/openclash/yml_change.sh
+fi
 
 uci -q delete firewall.amoc_guard || true
 uci commit firewall || true

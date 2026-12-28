@@ -213,7 +213,7 @@ class TestGenericZeroHardcodeInvariants(unittest.TestCase):
     def test_core_modules_do_not_embed_ipv4_literals_outside_config(self):
         ip_re = re.compile(r'\b(?:\d{1,3}\.){3}\d{1,3}\b')
         allowed_loopback = {'127.0.0.1', '127.0.0.0', '0.0.0.0'}
-        for name in ('adaptive_common.py', 'adaptive_sync.py', 'nft_guard.py', 'firewall.py', 'service.py', 'rollback.py'):
+        for name in ('adaptive_common.py', 'adaptive_sync.py', 'conn_reaper.py', 'nft_guard.py', 'firewall.py', 'service.py', 'rollback.py'):
             txt = (REPO_ROOT / 'core' / name).read_text(encoding='utf-8')
             found = set(ip_re.findall(txt)) - allowed_loopback
             self.assertEqual(found, set(), f'Unexpected IP literal(s) {found} in core/{name}')
@@ -430,6 +430,11 @@ class TestCrossArchPortability(unittest.TestCase):
             'net.core.wmem_max=8388608',
             'net.netfilter.nf_conntrack_udp_timeout=60',
             'net.netfilter.nf_conntrack_udp_timeout_stream=180',
+            'net.ipv4.tcp_keepalive_time=30',
+            'net.ipv4.tcp_keepalive_intvl=10',
+            'net.ipv4.tcp_keepalive_probes=3',
+            'net.ipv4.tcp_fin_timeout=15',
+            'net.netfilter.nf_conntrack_tcp_timeout_established=900',
         ):
             self.assertIn(udp_key, tpl)
 
@@ -528,6 +533,67 @@ class TestCrossArchPortability(unittest.TestCase):
         fw_out = "firewall.@zone[0]=zone\nfirewall.@zone[0].name='wan'\nfirewall.lan_zone=zone\nfirewall.lan_zone.name='lan'\n"
         with mock.patch.object(configure_stack.subprocess, 'run', return_value=mock.Mock(returncode=0, stdout=fw_out)):
             self.assertEqual(configure_stack.find_lan_firewall_zone(), 'lan_zone')
+
+    def test_configure_openclash_keepalive_tunes_defaults_and_creates_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            yml_sh = pathlib.Path(tmp) / 'yml_change.sh'
+            yml_sh.write_text(
+                "if !Value.key?('keep-alive-interval') && !Value.key?('keep-alive-idle')\n"
+                "   Value['keep-alive-interval'] = 15\n"
+                "   Value['keep-alive-idle'] = 600\n"
+                "end\n",
+                encoding='utf-8',
+            )
+            changed = configure_stack.configure_openclash_keepalive(30, 10, str(yml_sh), dry=False)
+            self.assertTrue(changed)
+            self.assertTrue((pathlib.Path(tmp) / 'yml_change.sh.bak.amoc-guard').is_file())
+            txt = yml_sh.read_text(encoding='utf-8')
+            self.assertIn("Value['keep-alive-interval'] = 10", txt)
+            self.assertIn("Value['keep-alive-idle'] = 30", txt)
+            # Second run is idempotent
+            self.assertFalse(configure_stack.configure_openclash_keepalive(30, 10, str(yml_sh), dry=False))
+
+    def test_conn_reaper_classify_ttl_and_conf_override(self):
+        import conn_reaper  # noqa: E402
+        self.assertEqual(conn_reaper.DEFAULTS['UDP_IDLE_TTL'], 180)
+        self.assertEqual(conn_reaper.DEFAULTS['GAME_IDLE_TTL'], 600)
+        with tempfile.TemporaryDirectory() as tmp:
+            cf = pathlib.Path(tmp) / 'oc-conn-reaper.conf'
+            cf.write_text("# custom\nTCP_IDLE_TTL=45\nUDP_IDLE_TTL=120\nZERO_BYTE_TTL=2\n", encoding='utf-8')
+            cfg = conn_reaper.load_conf(cf)
+            self.assertEqual(cfg['TCP_IDLE_TTL'], 45)
+            self.assertEqual(cfg['UDP_IDLE_TTL'], 120)
+            # Below minimum guard (5s) ignored
+            self.assertEqual(cfg['ZERO_BYTE_TTL'], 20)
+
+        self.assertEqual(
+            conn_reaper.classify_ttl({'upload': 0, 'download': 0, 'chains': ['FPS'], 'metadata': {'network': 'tcp', 'sourceIP': '192.0.2.2', 'sourcePort': '1234', 'destinationPort': '443'}}, cfg),
+            (20, 'zero_byte'),
+        )
+        self.assertEqual(
+            conn_reaper.classify_ttl({'upload': 10, 'download': 20, 'metadata': {'network': 'tcp', 'sourceIP': '', 'sourcePort': '0', 'destinationPort': '443'}}, cfg),
+            (300, 'internal_doh'),
+        )
+        self.assertEqual(
+            conn_reaper.classify_ttl({'upload': 10, 'download': 20, 'chains': ['Hong Kong', 'FPS'], 'rulePayload': 'fps', 'metadata': {'network': 'udp', 'sourceIP': '192.0.2.2', 'sourcePort': '5555', 'destinationPort': '27015'}}, cfg),
+            (600, 'game_idle'),
+        )
+        self.assertEqual(
+            conn_reaper.classify_ttl({'upload': 10, 'download': 20, 'chains': ['PROXY', 'Discord'], 'metadata': {'network': 'tcp', 'host': 'discord.com', 'sourceIP': '192.0.2.2', 'sourcePort': '5555', 'destinationPort': '443'}}, cfg),
+            (600, 'game_idle'),
+        )
+        self.assertEqual(
+            conn_reaper.classify_ttl({'upload': 10, 'download': 20, 'metadata': {'network': 'udp', 'sourceIP': '192.0.2.2', 'sourcePort': '5555', 'destinationPort': '12345'}}, cfg),
+            (120, 'udp_idle'),
+        )
+        self.assertEqual(
+            conn_reaper.classify_ttl({'upload': 10, 'download': 20, 'metadata': {'network': 'tcp', 'sourceIP': '192.0.2.2', 'sourcePort': '5555', 'destinationPort': '22'}}, cfg),
+            (600, 'ssh_idle'),
+        )
+        self.assertEqual(
+            conn_reaper.classify_ttl({'upload': 10, 'download': 20, 'metadata': {'network': 'tcp', 'host': 'example.com', 'sourceIP': '192.0.2.2', 'sourcePort': '5555', 'destinationPort': '443'}}, cfg),
+            (45, 'tcp_idle'),
+        )
 
 
 class TestBundledMosdnsRules(unittest.TestCase):
