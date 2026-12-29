@@ -1,0 +1,50 @@
+#!/bin/sh
+# amoc-guard companion script for Asuswrt-Merlin main routers
+# Target path on Asuswrt-Merlin: /jffs/scripts/dnsmasq.postconf
+#
+# Purpose (single-arm bypass gateway + cn-only IPv6):
+#   1. Replaces Asuswrt-Merlin's default `dhcp-option=lan,option6:23,[::]`
+#      (which advertises the main router itself as LAN IPv6 RDNSS and leaks
+#      or poisons DNS to the ISP whenever WAN DNS is properly kept on ISP DNS)
+#      with the OpenWrt bypass router's permanent link-local IPv6 address
+#      (fe80::...), where AdGuardHome listens dual-stack on [0.0.0.0, ::]:53.
+#      NOTE: Never use pc_delete on option6:23 — deleting the line causes
+#      dnsmasq to fall back to advertising its own fe80::... address in RA!
+#   2. Strips the trailing `,0.0.0.0` from `dhcp-option=lan,6,<BYPASS_IPV4>,0.0.0.0`
+#      so the main router stops advertising itself as a secondary IPv4 DNS server.
+#
+# Prerequisite:
+#   - Replace <BYPASS_LINK_LOCAL_V6> below with your OpenWrt LAN fe80::... address
+#     (printed at the end of amoc-guard install.sh, or run on OpenWrt:
+#      `ip -6 -o addr show dev br-lan scope link`).
+#   - Ensure AdGuardHome on OpenWrt listens on both 0.0.0.0 and :: (port 53).
+#   - Set Main Router WAN DNS to ISP DNS and LAN DNS to your bypass router IP.
+
+CONFIG="$1"
+. /usr/sbin/helper.sh
+
+# Replace this placeholder with your OpenWrt bypass router's permanent LAN link-local IPv6 address:
+BYPASS_V6_RDNSS="<BYPASS_LINK_LOCAL_V6>"
+
+case "$BYPASS_V6_RDNSS" in
+    fe80:*)
+        ;;
+    *)
+        logger -t amoc-merlin "dnsmasq.postconf skipped: BYPASS_V6_RDNSS is not set to a valid fe80::... address"
+        exit 0
+        ;;
+esac
+
+# 1. Point LAN IPv6 RDNSS (DHCPv6 + RA) to the OpenWrt bypass router's AdGuardHome
+if grep -q '^dhcp-option=lan,option6:23,' "$CONFIG"; then
+    pc_replace "dhcp-option=lan,option6:23,[::]" "dhcp-option=lan,option6:23,[${BYPASS_V6_RDNSS}]" "$CONFIG"
+    # Handle any custom static IPv6 DNS previously entered in WebUI
+    sed -i "s|^dhcp-option=lan,option6:23,.*|dhcp-option=lan,option6:23,[${BYPASS_V6_RDNSS}]|" "$CONFIG"
+else
+    pc_append "dhcp-option=lan,option6:23,[${BYPASS_V6_RDNSS}]" "$CONFIG"
+fi
+
+# 2. Prevent Asuswrt-Merlin from advertising itself (,0.0.0.0) as secondary IPv4 DNS
+sed -i 's|^\(dhcp-option=lan,6,[^,]*\),0\.0\.0\.0$|\1|' "$CONFIG"
+
+logger -t amoc-merlin "dnsmasq.postconf applied: IPv6 RDNSS=[${BYPASS_V6_RDNSS}], secondary IPv4 DNS stripped"

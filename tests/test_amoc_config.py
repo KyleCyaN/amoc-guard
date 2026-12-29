@@ -191,7 +191,7 @@ class TestNftGuardGeneration(unittest.TestCase):
 class TestGenericZeroHardcodeInvariants(unittest.TestCase):
     def test_no_mac_addresses_in_repo(self):
         mac_re = re.compile(r'\b[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}\b')
-        for sub in ('core', 'scripts', 'hooks', 'templates'):
+        for sub in ('core', 'scripts', 'hooks', 'templates', 'extras'):
             for path in (REPO_ROOT / sub).rglob('*'):
                 if not path.is_file() or '__pycache__' in path.parts or path.suffix == '.pyc':
                     continue
@@ -202,9 +202,9 @@ class TestGenericZeroHardcodeInvariants(unittest.TestCase):
         # Match RFC1918 host IPs (non-zero last octet) and global unicast IPv6 (2xxx:/3xxx:)
         rfc1918_host_re = re.compile(r'\b(?:192\.168\.\d+\.(?:[1-9]\d{0,2})|10\.\d+\.\d+\.(?:[1-9]\d{0,2}))\b')
         global_v6_re = re.compile(r'\b[23][0-9a-fA-F]{3}:[0-9a-fA-F:]+\b')
-        for sub in ('core', 'hooks', 'templates'):
+        for sub in ('core', 'hooks', 'templates', 'extras'):
             for path in (REPO_ROOT / sub).rglob('*'):
-                if not path.is_file() or '__pycache__' in path.parts or path.suffix == '.pyc':
+                if not path.is_file() or '__pycache__' in path.parts or path.suffix in ('.pyc', '.md'):
                     continue
                 txt = path.read_text(encoding='utf-8')
                 self.assertIsNone(rfc1918_host_re.search(txt), f'Found hardcoded LAN host IP in {path}')
@@ -232,7 +232,7 @@ class TestGenericZeroHardcodeInvariants(unittest.TestCase):
         for path in REPO_ROOT.rglob('*'):
             if not path.is_file() or '__pycache__' in path.parts or '.git' in path.parts or '.idea' in path.parts:
                 continue
-            if path.suffix not in ('.py', '.sh', '.init', '.hotplug', '.conf', '.list', '.yaml', '.txt', ''):
+            if path.suffix not in ('.py', '.sh', '.init', '.hotplug', '.conf', '.postconf', '.snippet', '.list', '.yaml', '.txt', ''):
                 continue
             if path.name in ('LICENSE', 'README.md'):
                 continue
@@ -594,6 +594,64 @@ class TestCrossArchPortability(unittest.TestCase):
             conn_reaper.classify_ttl({'upload': 10, 'download': 20, 'metadata': {'network': 'tcp', 'host': 'example.com', 'sourceIP': '192.0.2.2', 'sourcePort': '5555', 'destinationPort': '443'}}, cfg),
             (45, 'tcp_idle'),
         )
+
+    def test_desired_agh_bind_hosts_enables_dual_stack_when_ipv6_active(self):
+        self.assertEqual(configure_stack.desired_agh_bind_hosts([], 'cn-only'), ['0.0.0.0', '::'])
+        self.assertEqual(configure_stack.desired_agh_bind_hosts(['0.0.0.0'], 'cn-only'), ['0.0.0.0', '::'])
+        self.assertEqual(configure_stack.desired_agh_bind_hosts(['0.0.0.0', '::'], 'dual-stack'), ['0.0.0.0', '::'])
+        # Preserve custom user-pinned addresses and IPv4-only when IPv6 is disabled
+        self.assertEqual(configure_stack.desired_agh_bind_hosts(['127.0.0.1'], 'cn-only'), ['127.0.0.1'])
+        self.assertEqual(configure_stack.desired_agh_bind_hosts(['0.0.0.0'], 'disable'), ['0.0.0.0'])
+
+    def test_configure_adguardhome_passes_ipv6_mode_to_ruby_updater(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            agh_yaml = pathlib.Path(tmp) / 'AdGuardHome.yaml'
+            agh_yaml.write_text('dns:\n  bind_hosts:\n    - 0.0.0.0\n', encoding='utf-8')
+            calls = []
+            with mock.patch.object(configure_stack, 'discover_agh_config', return_value=str(agh_yaml)), \
+                 mock.patch.object(configure_stack, 'uci_get', return_value='5335'), \
+                 mock.patch.object(configure_stack, 'run', side_effect=lambda argv, **kw: calls.append(argv)):
+                configure_stack.configure_adguardhome('cn-only', dry=False)
+            self.assertEqual(len(calls), 1)
+            cmd = calls[0]
+            self.assertEqual(cmd[:2], ['ruby', '-e'])
+            self.assertIn("bh << '::'", cmd[2])
+            self.assertEqual(cmd[3:], [str(agh_yaml), '5335', 'cn-only'])
+
+    def test_verify_dns_query_selects_af_inet6_for_ipv6_host(self):
+        import socket
+        with mock.patch.object(amoc_config, 'cfg', return_value=dict(amoc_config.DEFAULTS)):
+            verify_mod = importlib.reload(sys.modules['verify']) if 'verify' in sys.modules else importlib.import_module('verify')
+        # Minimal valid DNS response for www.baidu.com -> 203.0.113.5
+        q = struct.pack('!6H', 0x5678, 0x8180, 1, 1, 0, 0) + b'\x03www\x05baidu\x03com\x00' + struct.pack('!HH', 1, 1)
+        ans = b'\xc0\x0c' + struct.pack('!HHIH', 1, 1, 60, 4) + bytes([203, 0, 113, 5])
+        fake_sock = mock.MagicMock()
+        fake_sock.recvfrom.return_value = (q + ans, ('::1', 53))
+        with mock.patch.object(verify_mod.socket, 'socket', return_value=fake_sock) as sock_cls:
+            rc, ips = verify_mod.dns_query('www.baidu.com', 1, 53, host='::1')
+        sock_cls.assert_called_once_with(socket.AF_INET6, socket.SOCK_DGRAM)
+        self.assertEqual((rc, ips), (0, ['203.0.113.5']))
+
+    def test_merlin_companion_templates_exist_and_use_placeholders(self):
+        merlin_dir = REPO_ROOT / 'extras' / 'asuswrt-merlin'
+        for name in ('dnsmasq.postconf', 'amoc-v6-lan-guard.sh', 'firewall-start.snippet', 'README.md', 'README_ZH.md'):
+            p = merlin_dir / name
+            self.assertTrue(p.is_file(), f'Missing companion file {p}')
+            self.assertNotIn(b'\r\n', p.read_bytes(), f'CRLF found in {p}')
+
+        postconf = (merlin_dir / 'dnsmasq.postconf').read_text(encoding='utf-8')
+        self.assertIn('BYPASS_V6_RDNSS="<BYPASS_LINK_LOCAL_V6>"', postconf)
+        self.assertIn('pc_replace "dhcp-option=lan,option6:23,[::]"', postconf)
+        self.assertNotIn('pc_delete "dhcp-option=lan,option6:23', postconf)
+        self.assertIn(',0\\.0\\.0\\.0$', postconf)
+
+        guard = (merlin_dir / 'amoc-v6-lan-guard.sh').read_text(encoding='utf-8')
+        self.assertIn('AMOC_V6_BLOCK', guard)
+        self.assertIn('3478,5349,19302', guard)
+        self.assertIn('53,853', guard)
+        self.assertIn('icmp6-adm-prohibited', guard)
+        self.assertIn('--status', guard)
+        self.assertIn('--remove', guard)
 
 
 class TestBundledMosdnsRules(unittest.TestCase):

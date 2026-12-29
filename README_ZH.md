@@ -22,7 +22,7 @@
   - [第二步：获取 amoc-guard 到软路由](#第二步获取-amoc-guard-到软路由)
   - [第三步：安全预览变更（Dry-Run）](#第三步安全预览变更dry-run)
   - [第四步：一键安装部署](#第四步一键安装部署)
-  - [第五步：主路由与终端网络配置](#第五步主路由与终端网络配置)
+  - [第五步：主路由与终端网络配置（单臂旁路由架构）](#第五步主路由与终端网络配置单臂旁路由架构)
   - [第六步：端到端防泄露验证](#第六步端到端防泄露验证)
 - [内置分流规则集使用指南](#内置分流规则集使用指南)
 - [命令行工具说明（`amoc-guard`）](#命令行工具说明amoc-guard)
@@ -45,7 +45,8 @@
 2. **仅操作各组件原生配置面（完全解耦）**
    - **OpenClash**：仅通过原生 UCI（`openclash.config.*`、`openclash.@dns_servers[]`、`openclash.@authentication[]`）及原生 `/etc/openclash/custom/` 规则配置——**绝不修改你的订阅 YAML 文件**，也**不入侵 `openclash_custom_overwrite.sh`**。
    - **MosDNS**：仅通过原生 UCI（`/etc/config/mosdns`）与 `/etc/mosdns/rule/{whitelist,greylist}.txt` 配置，不手改 `/var/etc/mosdns.json`。
-   - **AdGuardHome**：仅通过原生 `AdGuardHome.yaml` 配置（自动兼容 `AdGuardHome` 与官方小写 `adguardhome`）。
+   - **AdGuardHome**：仅通过原生 `AdGuardHome.yaml` 配置（自动兼容 `AdGuardHome` 与官方小写 `adguardhome`，且在非 `disable` IPv6 模式下自动开启双栈 `["0.0.0.0", "::"]:53` 监听，配合主路由下发旁路由永久 `fe80::...` 链路本地 RDNSS）。
+   - **可选主路由配套包（`extras/asuswrt-merlin/`）**：与 OpenWrt 核心完全解耦、零硬编码的华硕梅林 `dnsmasq.postconf` + `firewall-start` IPv6 STUN/DNS 防绕过模板，彻底封堵主路由侧 RDNSS 泄露与终端 IPv6 直连绕过。
 3. **双层严格 Fail-Closed 守护（`nftables` + `iptables/ip6tables`）**
    - **禁止 Clash GID 无条件放行**：Clash/Mihomo 核心进程（自动探测 GID）仅被允许访问动态同步的代理节点白名单（含 TCP + UDP + IPv4/IPv6 + 端口段）、自动发现的国内加密 DNS 上游、LAN/本地网段及国内 CN CIDR（`@cn4`/`@cn6`）。即使订阅写错或误配 `DIRECT`，也**绝不会将你的真实 IP 泄露给海外目标**。
    - **零明文 DNS 出站**：局域网与路由器自身所有 53 端口流量全部劫持至 AdGuardHome → MosDNS → 国内纯 IP DoH / OpenClash 海外纯 IP DoH（走代理）。`adaptive_sync.py` 全程通过 RFC 8484 加密 DoH 解析节点域名，并在 `route_output` / `MOUT` 中对加密 DNS 上游优先豁免 TPROXY 标记，彻底杜绝启动死锁。
@@ -203,15 +204,39 @@ cd /tmp/amoc-guard
 | `disable` | 关闭 OpenClash IPv6 与 OpenWrt LAN RA/DHCPv6（需同步在主路由关闭 LAN IPv6） | 追求最简网络模型、完全不需要 IPv6 |
 | `dual-stack` | 开启完整 IPv4 + IPv6 Fake-IP 与代理出站 | 仅当当前代理节点确认支持稳定 IPv6 出口时 |
 
-### 第五步：主路由与终端网络配置
+### 第五步：主路由与终端网络配置（单臂旁路由架构）
 
-#### 单臂旁路由 + 主路由（以华硕 RT-AX86U Pro 为例，`cn-only` 模式）
-1. **主路由 LAN DHCPv4**：将默认网关和 DNS 服务器指向 OpenWrt 旁路由 IP（`<openwrt-lan-ip>`）。
-2. **主路由 IPv6 页面设置**：
-   - **是否启动路由广播（RA）= 启用**：如果 OpenWrt 是通过 SLAAC 从主路由获取运营商动态 IPv6 前缀，必须保持开启（否则在无 DHCPv6-PD 二次下发的情况下，OpenWrt 会丢失公网 IPv6）。
-   - **自动接上 DNS 服务器 = 关闭**，且下方 IPv6 DNS 栏留空：防止终端绕过 AdGuardHome 直连运营商 IPv6 DNS。
-   - **启用 IPv6 防火墙**：确保主路由拦截来自公网的未请求 IPv6 主动扫描，保护局域网内所有设备的公网 IPv6 地址。
-3. **Windows 终端状态说明**：在 `cn-only` 模式下，网卡状态显示 `IPv6 连接：无 Internet 访问` 属于**完全正常现象**——Windows NCSI 会探测海外的 `ipv6.msftconnecttest.com`，其 AAAA 记录被刻意过滤以杜绝海外 IPv6 泄露，而访问国内 IPv6 网站完全满速正常。
+在「物理主路由（PPPoE 拨号 + IPv4 NAT + IPv6 RA）+ OpenWrt 单臂旁路由 + `cn-only`」架构下，主路由同时掌管局域网的 DHCP/RA 下发以及 IPv6 默认网关（`::/0`）。请按以下三条规则配置主路由，确保分流干净且无 **IPv6 RDNSS 泄露**与 **IPv6 STUN/DNS 绕过**。
+
+#### 规则 1：正确区分主路由的 WAN DNS 与 LAN DNS
+- **WAN DNS**：保持为**运营商 DNS**（`自动连接 DNS 服务器 = 是`）。
+- **LAN DHCPv4**：将**默认网关**和 **LAN DNS 服务器**设置为 OpenWrt 旁路由 IP 地址（`<openwrt-lan-ip>`）。
+
+#### 规则 2：彻底封堵主路由隐式 IPv6 RDNSS（`option6:23,[::]`）与 IPv4 第二 DNS（`,0.0.0.0`）
+- **为什么华硕 / 梅林固件“关闭自动获取 IPv6 DNS 且留空”依然会泄露 DNS？**
+  - 经实机 `tcpdump` 抓取 ICMPv6 RA 包与检查 `/etc/dnsmasq.conf` 证实，即使 WebUI 已关闭自动获取 IPv6 DNS 且将 IPv6 DNS 栏留空，华硕 `dnsmasq` 仍会自动写入：
+    - `dhcp-option=lan,option6:23,[::]`：主动把**主路由自己**通过 RA/DHCPv6 广播为局域网 IPv6 RDNSS（注意：即使用 `pc_delete` 删掉该行，`dnsmasq` 仍会自动回退广播它自己的 `fe80::...` 链路本地地址！）；
+    - `dhcp-option=lan,6,<openwrt-lan-ip>,0.0.0.0`：末尾的 `,0.0.0.0` 会把**主路由自己**追加为局域网 IPv4 第二 DNS。
+  - 当主路由 WAN DNS 为运营商 DNS 时，终端一旦向这两个主路由地址发起解析，查询就会直接发给运营商 DNS，瞬间绕过 AdGuardHome + MosDNS + OpenClash，引发 DNS 泄露甚至 GFW 污染（如返回 `2001::1`）。
+- **一劳永逸的永久解决方案（零硬编码，不受运营商动态 `/64` 前缀变更影响）**：
+  1. **OpenWrt 旁路由侧**：`amoc-guard`（`configure_stack.py`）在 `--ipv6-mode` 非 `disable` 时会自动配置 AdGuardHome 双栈监听 `:53`（`dns.bind_hosts: ["0.0.0.0", "::"]`）；`install.sh` 末尾会自动探测并打印 OpenWrt LAN 口的**永久链路本地 IPv6 地址（`fe80::...`）**（亦可随时运行 `ip -6 -o addr show dev br-lan scope link` 获取）。该 `fe80::...` 由网卡 MAC 派生，**无论运营商如何更换公网 IPv6 `/64` 前缀都永远不变**。
+  2. **华硕梅林主路由侧**：部署仓库内置配套脚本 [`extras/asuswrt-merlin/dnsmasq.postconf`](extras/asuswrt-merlin/dnsmasq.postconf)，将 `dhcp-option=lan,option6:23,[::]` 精准替换为 `dhcp-option=lan,option6:23,[<BYPASS_LINK_LOCAL_V6>]`，同时剔除 `dhcp-option=lan,6,...` 末尾的 `,0.0.0.0`。
+  3. **其他品牌/系统主路由（如 OpenWrt 主路由、爱快、RouterOS 等）**：LAN DHCPv4 默认网关与唯一 DNS 设为 `<openwrt-lan-ip>`（不填第二 DNS）；保持 **IPv6 RA = 启用**（确保旁路由能通过 SLAAC 拿到运营商公网 IPv6 前缀）且 **IPv6 防火墙 = 启用**；将 LAN IPv6 RDNSS 显式设为 OpenWrt 旁路由的永久 `fe80::...`（若主路由明确支持彻底关闭 RDNSS 且经抓包验证不回退通告自身地址，也可仅关闭 RDNSS）。
+
+#### 规则 3：在主路由 IPv6 `FORWARD` 链拦截 LAN → WAN 的 IPv6 STUN 与外部 IPv6 DNS/DoT 绕过
+- **原因**：在 `cn-only` 模式下，为了保证国内原生 IPv6 满速直连不绕路，终端的 IPv6 默认网关（`::/0`）是物理主路由。但如果局域网终端（尤其是手机 App 或浏览器）直接向公网发送 IPv6 STUN（`UDP/TCP 3478, 5349, 19302`）或硬编码的公共 IPv6 DNS/DoT（`UDP/TCP 53, 853`，如 `2400:3200::1`、`2606:4700:4700::1111`），这些包会直接从主路由 IPv6 WAN 发出，完全不经过 OpenWrt 旁路由防火墙！
+- **永久解决方案**：在主路由 IPv6 `FORWARD` 链（`LAN -> WAN`）对目的端口 `3478, 5349, 19302, 53, 853`（UDP/TCP）执行 `REJECT --reject-with icmp6-adm-prohibited`。使用 `REJECT` 而不是静默 `DROP` 可以让客户端毫秒级快速回退，完全不卡顿，且对国内原生 IPv6 HTTPS/HTTP/影音（`443`/`80` 等）零影响、满速直连。
+
+#### 开箱即用的华硕梅林主路由配套包（`extras/asuswrt-merlin/`）
+针对华硕梅林（Asuswrt-Merlin，如 RT-AX86U Pro / RT-AX88U / GT-AX6000 等）主路由，仓库已提供完整的零硬编码配套脚本与分步图文说明，详见 [`extras/asuswrt-merlin/README_ZH.md`](extras/asuswrt-merlin/README_ZH.md)：
+- [`extras/asuswrt-merlin/dnsmasq.postconf`](extras/asuswrt-merlin/dnsmasq.postconf)：将 LAN IPv6 RDNSS 永久指向 OpenWrt `fe80::...`，并剥离 `,0.0.0.0` 次要 IPv4 DNS。
+- [`extras/asuswrt-merlin/amoc-v6-lan-guard.sh`](extras/asuswrt-merlin/amoc-v6-lan-guard.sh) + [`firewall-start.snippet`](extras/asuswrt-merlin/firewall-start.snippet)：在主路由创建幂等 `AMOC_V6_BLOCK` 链，拦截 LAN → WAN 的 IPv6 STUN（`3478/5349/19302`）与外部 IPv6 DNS/DoT（`53/853`）。
+
+#### 局域网终端验收与状态说明
+1. **检查终端自动获取到的 DNS**：重连 Wi-Fi 或续租有线网卡后，终端 DNS 列表应**仅包含** `<openwrt-lan-ip>` 与 `<openwrt-lan-fe80>`，绝不出现主路由 IP 或运营商 `240x:...` DNS。
+2. **验证 IPv6 DNS 分流**：执行 `nslookup www.google.com <openwrt-lan-fe80>` 必须返回 OpenClash Fake-IP（`198.18.x.x`）；执行 `nslookup www.baidu.com <openwrt-lan-fe80>` 返回真实国内 IPv4/IPv6。
+3. **验证主路由 IPv6 绕过拦截**：执行 `nslookup www.baidu.com 2400:3200::1` 应被立刻拒绝，同时主路由 `/jffs/scripts/amoc-v6-lan-guard.sh --status` 中 `AMOC_V6_BLOCK` 命中计数增加。
+4. **Windows 终端状态说明**：在 `cn-only` 模式下，网卡状态显示 `IPv6 连接：无 Internet 访问` 属于**完全正常现象**——Windows NCSI 会探测海外的 `ipv6.msftconnecttest.com`，其 AAAA 记录被刻意过滤以杜绝海外 IPv6 泄露，而访问国内 IPv6 网站完全满速正常。
 
 ### 第六步：端到端防泄露验证
 
@@ -364,6 +389,16 @@ RULES_REPO_URL="https://github.com/<owner>/<repo>.git" ./scripts/sync_rules.sh
     4. **终端杀软 HTTPS 扫描**：例如卡巴斯基开启「扫描加密连接」会对所有 TLS 连接做本地 MITM 重签并注入 `main.js`/`longpooling`，明显拖慢国内及海外页面加载。
 - **问：开启 `disable_udp_quic=1` 后浏览器打开 YouTube/Google 存在短暂卡顿？**
   - `mangle` 链只能对 Fake-IP UDP/443 做静默 `DROP`，Edge/Chrome 默认先尝试 HTTP/3 再回退 TCP/HTTP2。可在浏览器地址栏将 `edge://flags/#enable-quic`（或 `chrome://flags/#enable-quic`）设为 `Disabled` 消除回退等待。
+- **问：主路由 LAN DNS 已经指向旁路由、且 IPv6 DNS 栏已留空，为什么还是出现 DNS 泄露或污染（`2001::1`）？**
+  - 华硕/梅林固件在 IPv6 DNS 留空时仍会在 `/etc/dnsmasq.conf` 中自动写入 `dhcp-option=lan,option6:23,[::]`（把自己广播为局域网 IPv6 RDNSS）和 `dhcp-option=lan,6,<旁路由>,0.0.0.0`（把自己追加为第二 IPv4 DNS），终端一旦查询主路由就会被转发到运营商 WAN DNS。请部署 [`extras/asuswrt-merlin/dnsmasq.postconf`](extras/asuswrt-merlin/dnsmasq.postconf) 将 `option6:23` 指向 OpenWrt 旁路由永久 `fe80::...`（AdGuardHome 已自动双栈监听 `["0.0.0.0", "::"]:53`）并剥离 `,0.0.0.0`。
+- **问：为什么已经封禁了 IPv4/IPv6 STUN，手机连 Wi-Fi 用 Edge 浏览器测 `ipleak.net`，WebRTC 区域还是能看到国内运营商的 IPv6 地址（`240e:...` / `2409:...` / `2408:...`）？**
+  - WebRTC 暴露 IP 分**完全不同的两层**：
+    1. **第一层（网络侧 STUN `srflx` 反射探测）**：已由 OpenWrt `openclash_custom_rules.list`（IPv4）+ 主路由 [`amoc-v6-lan-guard.sh`](extras/asuswrt-merlin/amoc-v6-lan-guard.sh)（IPv6 `3478/5349/19302`）100% 彻底阻断。
+    2. **第二层（浏览器本地网卡枚举 `host` 候选地址）**：部分手机浏览器会直接在**本机内存里读取手机 Wi-Fi 网卡的公网 IPv6 地址**并报给网页 JS，全程**不发任何网络数据包**，因此任何路由器防火墙都拦不到。桌面版 Edge/Chrome/Firefox 默认用 mDNS（`*.local`）隐藏了本地地址，但部分移动端默认未开启。
+  - **解决方式（按需求三选一）**：
+    - 在手机浏览器开启 mDNS 隐藏（如 `edge://flags/#enable-webrtc-hide-local-ips-with-mdns` 或 `chrome://flags/#enable-webrtc-hide-local-ips-with-mdns` 设为 `Enabled` 并重启浏览器），或使用 **Brave** / **Firefox**（`about:config` 中将 `media.peerconnection.enabled` 设为 `false`）；
+    - 仅保留网络层防泄露与国内原生 IPv6 满速体验（当前状态已无 DNS/IPv6/STUN 网络泄露）；
+    - 若追求手机网卡彻底不持有公网 IPv6 地址，可在主路由关闭 LAN IPv6 下发，并将 OpenWrt 重新部署为 `--ipv6-mode disable`。
 
 ---
 
@@ -418,8 +453,10 @@ amoc-guard/
 │   ├── amoc-guard.init              # /etc/init.d/amoc-guard procd 服务脚本
 │   └── oc-conn-reaper.init          # /etc/init.d/oc-conn-reaper 空闲连接收割服务脚本
 ├── templates/                       # 订阅无关的自定义规则、嗅探器、sysctl 与 UCI 模板
+├── extras/
+│   └── asuswrt-merlin/              # 可选华硕梅林主路由配套包（IPv6 RDNSS 纠偏 + IPv6 STUN/DNS 拦截）
 └── tests/
-    └── test_amoc_config.py          # 跨平台离线单元测试套件（28 项）
+    └── test_amoc_config.py          # 跨平台离线单元测试套件（32 项）
 ```
 
 可在 Linux、macOS、Windows 或 OpenWrt 上直接运行离线单元测试：

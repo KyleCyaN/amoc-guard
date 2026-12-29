@@ -391,4 +391,10 @@ if [ "$SKIP_VERIFY" != "1" ]; then
 fi
 
 log "Installation complete! Backup saved at: $BACKUP_DIR"
+if [ "$IPV6_MODE" != "disable" ]; then
+    LAN_LL6="$(ip -6 -o addr show dev "$LAN_IF" scope link 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1 || true)"
+    if [ -n "$LAN_LL6" ]; then
+        log "Bypass-gateway LAN IPv6 link-local (for main router RDNSS / Asuswrt-Merlin dnsmasq.postconf): $LAN_LL6"
+    fi
+fi
 log "Use 'amoc-guard status', 'amoc-guard audit', or 'amoc-guard verify --pcap-check' anytime."

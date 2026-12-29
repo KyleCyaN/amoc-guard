@@ -1,0 +1,5 @@
+#!/bin/sh
+# Append the line below into /jffs/scripts/firewall-start on Asuswrt-Merlin
+# (keep any existing firewall-start commands intact).
+
+[ -x /jffs/scripts/amoc-v6-lan-guard.sh ] && /jffs/scripts/amoc-v6-lan-guard.sh

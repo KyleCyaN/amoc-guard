@@ -187,20 +187,43 @@ def discover_agh_config():
     return '/etc/AdGuardHome.yaml'
 
 
-def configure_adguardhome(dry=False):
+def desired_agh_bind_hosts(current, ipv6_mode='cn-only'):
+    """Return updated AdGuardHome dns.bind_hosts enabling IPv6 dual-stack when IPv6 is active.
+
+    Preserves custom user-pinned addresses; upgrades default ['0.0.0.0'] or unset bind_hosts
+    to ['0.0.0.0', '::'] when ipv6_mode != 'disable' so LAN clients can reach AdGuardHome via
+    the bypass router's permanent link-local IPv6 address (fe80::...) advertised in RA RDNSS.
+    """
+    hosts = [str(x).strip() for x in (current or []) if str(x).strip()]
+    if ipv6_mode != 'disable':
+        if not hosts:
+            return ['0.0.0.0', '::']
+        if '0.0.0.0' in hosts and '::' not in hosts:
+            hosts.append('::')
+    return hosts
+
+
+def configure_adguardhome(ipv6_mode='cn-only', dry=False):
     agh_cfg = discover_agh_config()
     mosdns_port = uci_get('mosdns.config.listen_port') or '5335'
     if dry:
-        print(f'[dry-run] update {agh_cfg}: upstream/bootstrap=127.0.0.1:{mosdns_port}, handle_ddr=false, whois=false, add bypass-signal blocks')
+        bind_note = ', bind_hosts+=["::"]' if ipv6_mode != 'disable' else ''
+        print(f'[dry-run] update {agh_cfg}: upstream/bootstrap=127.0.0.1:{mosdns_port}{bind_note}, handle_ddr=false, whois=false, add bypass-signal blocks')
         return
     if not pathlib.Path(agh_cfg).is_file():
         print(f'WARNING: AdGuardHome config not found at {agh_cfg}, skipping', file=sys.stderr)
         return
     ruby_code = r"""
 require 'yaml'
-path, mport = ARGV[0], ARGV[1]
+path, mport, ipv6_mode = ARGV[0], ARGV[1], ARGV[2]
 c = YAML.load_file(path)
 c['dns'] ||= {}
+if ipv6_mode != 'disable'
+  bh = Array(c['dns']['bind_hosts']).map(&:to_s).map(&:strip).reject(&:empty?)
+  bh = ['0.0.0.0', '::'] if bh.empty?
+  bh << '::' if bh.include?('0.0.0.0') && !bh.include?('::')
+  c['dns']['bind_hosts'] = bh
+end
 c['dns']['upstream_dns'] = ["127.0.0.1:#{mport}"]
 c['dns']['local_ptr_upstreams'] = ["127.0.0.1:#{mport}"]
 c['dns']['bootstrap_dns'] = ["127.0.0.1:#{mport}"]
@@ -217,7 +240,7 @@ ur = c['user_rules'] ||= []
 ].each { |r| ur << r unless ur.include?(r) }
 File.write(path, c.to_yaml)
 """
-    run(['ruby', '-e', ruby_code, agh_cfg, mosdns_port])
+    run(['ruby', '-e', ruby_code, agh_cfg, mosdns_port, ipv6_mode])
 
 
 def find_lan_firewall_zone():
@@ -325,7 +348,7 @@ def main():
         cn_dohs, remote_dohs, args.ipv6_mode, args.disable_quic,
         args.enable_proxy_auth, args.rotate_dashboard_pass, tpl, args.dry_run,
     )
-    configure_adguardhome(args.dry_run)
+    configure_adguardhome(args.ipv6_mode, args.dry_run)
     if args.tune_oc_keepalive:
         configure_openclash_keepalive(dry=args.dry_run)
     configure_system_firewall(

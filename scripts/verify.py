@@ -30,16 +30,17 @@ def skip_dns(d, n):
     return n + 1
 
 
-def dns_query(name, typ, port):
+def dns_query(name, typ, port, host='127.0.0.1'):
     pkt = struct.pack('!6H', 0x5678, 0x0100, 1, 0, 0, 0)
     for part in name.split('.'):
         b = part.encode()
         pkt += bytes([len(b)]) + b
     pkt += b'\x00' + struct.pack('!HH', typ, 1)
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    family = socket.AF_INET6 if ':' in host else socket.AF_INET
+    s = socket.socket(family, socket.SOCK_DGRAM)
     s.settimeout(5)
     try:
-        s.sendto(pkt, ('127.0.0.1', port))
+        s.sendto(pkt, (host, port))
         d, _ = s.recvfrom(4096)
     finally:
         s.close()
@@ -128,6 +129,14 @@ def main():
     rc_cn, ips_cn4 = dns_query('www.baidu.com', 1, agh_port)
     is_real_cn4 = bool(ips_cn4) and all(ipaddress.ip_address(x) not in fake4 for x in ips_cn4)
     report('dns-domestic-v4-real', rc_cn == 0 and is_real_cn4, f'A={ips_cn4}')
+
+    if ipv6_ok and C.get('ipv6_enable', True):
+        try:
+            rc_v6_listen, ips_v6_listen = dns_query('www.baidu.com', 1, agh_port, host='::1')
+            report('dns-agh-ipv6-listen', rc_v6_listen == 0 and bool(ips_v6_listen),
+                   f'[::1]:{agh_port} A={ips_v6_listen}')
+        except Exception as exc:
+            report('dns-agh-ipv6-listen', False, f'[::1]:{agh_port} unreachable ({exc})')
 
     # 5. Live egress & foreign ICMP block (works with or without curl/ping6)
     egress_ip = ''

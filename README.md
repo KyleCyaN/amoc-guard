@@ -22,7 +22,7 @@
   - [Step 2: Download amoc-guard to OpenWrt](#step-2-download-amoc-guard-to-openwrt)
   - [Step 3: Preview Changes (Dry Run)](#step-3-preview-changes-dry-run)
   - [Step 4: One-Click Installation](#step-4-one-click-installation)
-  - [Step 5: Main Router & LAN Client Setup](#step-5-main-router--lan-client-setup)
+  - [Step 5: Main Router & LAN Client Setup (Single-Arm Bypass Gateway)](#step-5-main-router--lan-client-setup-single-arm-bypass-gateway)
   - [Step 6: Anti-Leak Verification](#step-6-anti-leak-verification)
 - [Using Bundled Rule Providers](#using-bundled-rule-providers)
 - [CLI Reference (`amoc-guard`)](#cli-reference-amoc-guard)
@@ -45,7 +45,8 @@
 2. **Native Configuration Surfaces Only (Complete Decoupling)**
    - **OpenClash**: configured strictly via native UCI (`openclash.config.*`, `openclash.@dns_servers[]`, `openclash.@authentication[]`) and native `/etc/openclash/custom/` rules — **never modifies your subscription YAML** and **never hacks `openclash_custom_overwrite.sh`**.
    - **MosDNS**: configured strictly via native UCI (`/etc/config/mosdns`) and `/etc/mosdns/rule/{whitelist,greylist}.txt` — never hand-edits `/var/etc/mosdns.json`.
-   - **AdGuardHome**: configured strictly via native `AdGuardHome.yaml` (auto-detecting both `AdGuardHome` and official lowercase `adguardhome`).
+   - **AdGuardHome**: configured strictly via native `AdGuardHome.yaml` (auto-detecting both `AdGuardHome` and official lowercase `adguardhome`, and enabling dual-stack `["0.0.0.0", "::"]:53` whenever IPv6 is active so LAN clients can use OpenWrt's permanent `fe80::...` link-local RDNSS).
+   - **Optional Main-Router Companion Kit (`extras/asuswrt-merlin/`)**: decoupled, zero-hardcode Asuswrt-Merlin `dnsmasq.postconf` + `firewall-start` IPv6 STUN/DNS guard templates to eliminate main-router RDNSS leaks and LAN IPv6 bypasses without touching OpenWrt's core.
 3. **Dual-Layer Strict Fail-Closed Guard (`nftables` + `iptables/ip6tables`)**
    - **No Clash GID Bypass**: Clash/Mihomo (`gid=65534` or dynamically discovered GID) is locked to a strict allowlist of dynamically synced proxy endpoints (TCP + UDP + IPv4/IPv6 + port ranges), discovered encrypted DNS upstreams, LAN/local ranges, and CN CIDRs (`@cn4`/`@cn6`). Accidental `DIRECT` rules or broken subscriptions **cannot leak your real IP to overseas hosts**.
    - **Zero Outbound Plaintext DNS**: All LAN and router port 53 traffic is hijacked to AdGuardHome → MosDNS → domestic IP-literal DoH / OpenClash overseas IP-literal DoH (via proxy). `adaptive_sync.py` resolves proxy server domains exclusively via RFC 8484 encrypted DoH, and bootstrap DoH endpoints are exempted from TPROXY marking to prevent startup deadlocks.
@@ -203,15 +204,39 @@ cd /tmp/amoc-guard
 | `disable` | Disables OpenClash IPv6 and OpenWrt LAN RA/DHCPv6 (also disable IPv6 on main router) | Maximum simplicity and zero IPv6 surface |
 | `dual-stack` | Enables full IPv4 + IPv6 Fake-IP and proxy egress | Your active proxy nodes have verified IPv6 egress |
 
-### Step 5: Main Router & LAN Client Setup
+### Step 5: Main Router & LAN Client Setup (Single-Arm Bypass Gateway)
 
-#### Bypass Router + Main Router (e.g. ASUS RT-AX86U Pro) with `cn-only`
-1. **Main router LAN DHCPv4**: Set Default Gateway and DNS Server to your OpenWrt bypass router IP (`<openwrt-lan-ip>`).
-2. **Main router IPv6 settings**:
-   - Keep **Router Advertisement (RA) = Enabled** if OpenWrt receives its dynamic ISP prefix via SLAAC from the main router (disabling RA without DHCPv6-PD delegation causes OpenWrt to lose its global IPv6 prefix).
-   - Set **Auto-connect to DNS Server = Disabled** and leave IPv6 DNS fields empty so clients never bypass AdGuardHome via ISP IPv6 DNS.
-   - Ensure **IPv6 Firewall = Enabled** on the main router to block unsolicited inbound scans to LAN hosts' global IPv6 addresses.
-3. **Windows clients in `cn-only` mode**: Seeing `IPv6 Connectivity: No Internet access` in the adapter status dialog is **expected and healthy** — Windows NCSI probes overseas `ipv6.msftconnecttest.com`, whose AAAA record is intentionally filtered to prevent IPv6 leaks, while domestic IPv6 works at full native speed.
+When deploying OpenWrt as a **single-arm bypass gateway** behind a physical main router (PPPoE dialer + IPv4 NAT + IPv6 RA advertiser) in `cn-only` mode, the main router sits on the IPv6 default route (`::/0`) and controls LAN DHCP/RA. Follow the three rules below carefully to ensure clean split-routing without **IPv6 RDNSS leaks** or **IPv6 STUN/DNS bypasses**.
+
+#### Rule 1: Main Router WAN DNS vs. LAN DNS
+- **WAN DNS**: Keep set to **ISP DNS** (`Connect to DNS Server automatically = Yes`).
+- **LAN DHCPv4**: Set **Default Gateway** and **LAN DNS Server** to your OpenWrt bypass router IP (`<openwrt-lan-ip>`).
+
+#### Rule 2: Eliminate Main Router IPv6 RDNSS (`option6:23,[::]`) & Secondary IPv4 DNS (`,0.0.0.0`) Leaks
+- **Why "leave IPv6 DNS blank" is NOT enough on ASUS / Asuswrt-Merlin**:
+  - Live `tcpdump` RA captures prove that even when **Auto-connect to DNS Server = Disabled** and all IPv6 DNS fields are blank in the ASUS WebUI, `dnsmasq` still emits:
+    - `dhcp-option=lan,option6:23,[::]` — advertising the **main router itself** as LAN IPv6 RDNSS (and deleting this line via `pc_delete` still makes `dnsmasq` fall back to advertising its own `fe80::...` link-local IPv6 in Router Advertisements);
+    - `dhcp-option=lan,6,<openwrt-lan-ip>,0.0.0.0` — appending the **main router's own IPv4** as a secondary LAN DNS server.
+  - Because WAN DNS is kept on ISP DNS (Rule 1), any client querying those main-router addresses bypasses AdGuardHome/MosDNS/OpenClash and hits ISP DNS directly (causing instant DNS leaks and GFW poisoning such as `2001::1`).
+- **Permanent fix (zero-hardcode, survives dynamic ISP IPv6 prefix rotation)**:
+  1. On OpenWrt, `amoc-guard` (`configure_stack.py`) automatically configures AdGuardHome to listen dual-stack on `:53` (`dns.bind_hosts: ["0.0.0.0", "::"]`) whenever `--ipv6-mode` is not `disable`, and `install.sh` prints your OpenWrt LAN interface's **permanent IPv6 link-local address (`fe80::...`)** at the end of installation (or run `ip -6 -o addr show dev br-lan scope link`). Because `fe80::...` is derived from the interface MAC, it **never changes** when your ISP rotates your global `/64` prefix.
+  2. On **Asuswrt-Merlin**, deploy the companion [`extras/asuswrt-merlin/dnsmasq.postconf`](extras/asuswrt-merlin/dnsmasq.postconf) script to replace `dhcp-option=lan,option6:23,[::]` with `dhcp-option=lan,option6:23,[<BYPASS_LINK_LOCAL_V6>]` and strip `,0.0.0.0` from `dhcp-option=lan,6,...`.
+  3. On **other main routers** (OpenWrt main router, iKuai, RouterOS, etc.): set LAN DHCPv4 Gateway & DNS to `<openwrt-lan-ip>` (no secondary DNS), keep **IPv6 RA = Enabled** (so OpenWrt receives SLAAC prefix) and **IPv6 Firewall = Enabled**, and explicitly advertise OpenWrt's permanent `fe80::...` as the sole LAN IPv6 RDNSS (or disable RDNSS advertisement completely if your firmware allows omitting RDNSS without self-fallback).
+
+#### Rule 3: Block LAN → WAN IPv6 STUN & External IPv6 DNS/DoT Bypass on the Main Router
+- **Why**: In `cn-only` mode, LAN clients use the **main router** as their IPv6 default gateway (`::/0`) so domestic IPv6 traffic flies at full line speed without hair-pinning through OpenWrt. However, if a client (especially mobile phones/apps) sends IPv6 STUN (`UDP/TCP 3478, 5349, 19302`) or hardcoded external IPv6 DNS/DoT (`UDP/TCP 53, 853`, e.g. `2400:3200::1` or `2606:4700:4700::1111`), those packets exit straight through the main router's IPv6 WAN and completely bypass OpenWrt's firewall.
+- **Permanent fix**: On the main router's IPv6 `FORWARD` chain (`LAN -> WAN`), `REJECT` (`icmp6-adm-prohibited`) UDP & TCP destination ports `3478, 5349, 19302, 53, 853`. Using `REJECT` instead of silent `DROP` ensures immediate fail-fast fallback without freezing apps, while leaving all domestic native IPv6 HTTPS/HTTP traffic (`443`, `80`, etc.) completely untouched at full speed.
+
+#### Ready-to-Use Asuswrt-Merlin Companion Kit (`extras/asuswrt-merlin/`)
+For Asuswrt-Merlin main routers (RT-AX86U Pro, RT-AX88U, GT-AX6000, etc.), this repository ships complete, zero-hardcode companion scripts and a step-by-step guide in [`extras/asuswrt-merlin/README.md`](extras/asuswrt-merlin/README.md):
+- [`extras/asuswrt-merlin/dnsmasq.postconf`](extras/asuswrt-merlin/dnsmasq.postconf) — rewrites LAN IPv6 RDNSS to OpenWrt's permanent `fe80::...` and strips `,0.0.0.0` secondary IPv4 DNS.
+- [`extras/asuswrt-merlin/amoc-v6-lan-guard.sh`](extras/asuswrt-merlin/amoc-v6-lan-guard.sh) + [`firewall-start.snippet`](extras/asuswrt-merlin/firewall-start.snippet) — installs the idempotent `AMOC_V6_BLOCK` `ip6tables` `FORWARD` chain blocking LAN → WAN IPv6 STUN (`3478/5349/19302`) and external IPv6 DNS/DoT (`53/853`).
+
+#### LAN Client Expectations & Verification
+1. **Learned DNS servers**: After reconnecting Wi-Fi or renewing Ethernet DHCP, clients should list **only** `<openwrt-lan-ip>` and `<openwrt-lan-fe80>` — never the main router IP or ISP `240x:...` DNS.
+2. **Verify IPv6 DNS split**: `nslookup www.google.com <openwrt-lan-fe80>` must return OpenClash Fake-IP (`198.18.x.x`), while `nslookup www.baidu.com <openwrt-lan-fe80>` returns real domestic IPv4/IPv6.
+3. **Verify main-router IPv6 bypass guard**: `nslookup www.baidu.com 2400:3200::1` must be rejected immediately, incrementing the `AMOC_V6_BLOCK` packet counter on the main router.
+4. **Windows `cn-only` status note**: Seeing `IPv6 Connectivity: No Internet access` in the Windows adapter dialog is **expected and healthy** — Windows NCSI probes overseas `ipv6.msftconnecttest.com`, whose AAAA record is intentionally filtered to prevent overseas IPv6 leaks, while domestic IPv6 works at full native speed.
 
 ### Step 6: Anti-Leak Verification
 
@@ -364,6 +389,15 @@ RULES_REPO_URL="https://github.com/<owner>/<repo>.git" ./scripts/sync_rules.sh
     4. **Client-side HTTPS MITM antivirus**: Tools such as Kaspersky "Scan encrypted connections" re-sign every TLS session and inject scripts (`main.js` / `longpooling`), adding seconds to both domestic and overseas page loads.
 - **Q: Browsers pause briefly on YouTube/Google when `disable_udp_quic=1` is enabled.**
   - Because `mangle` chains drop UDP/443 silently, Chromium/Edge may wait briefly for HTTP/3 before falling back to TCP/HTTP2. Setting `edge://flags/#enable-quic` (or `chrome://flags/#enable-quic`) to `Disabled` eliminates the QUIC fallback delay.
+- **Q: DNS leaks or GFW poisoning (`2001::1`) appear even though Main Router LAN DNS points to OpenWrt and IPv6 DNS is blank in the ASUS WebUI!**
+  - Leaving ASUS/Merlin IPv6 DNS blank still generates `dhcp-option=lan,option6:23,[::]` (advertising the main router itself as IPv6 RDNSS) and `dhcp-option=lan,6,<openwrt>,0.0.0.0` (advertising the main router as secondary IPv4 DNS). Clients hitting either address forward queries straight to ISP WAN DNS. Deploy [`extras/asuswrt-merlin/dnsmasq.postconf`](extras/asuswrt-merlin/dnsmasq.postconf) pointing `option6:23` to OpenWrt's permanent `fe80::...` link-local address (where AdGuardHome listens dual-stack on `["0.0.0.0", "::"]:53`) and stripping `,0.0.0.0`.
+- **Q: Why does a mobile browser (e.g., Edge Mobile on Wi-Fi) still show my ISP's domestic IPv6 (`240e:...` / `2409:...` / `2408:...`) on `ipleak.net` WebRTC test even after blocking STUN?**
+  - WebRTC exposes IPs through **two distinct layers**:
+    1. **Layer 1 — Network STUN (`srflx` reflexive candidates)**: blocked 100% by OpenWrt `openclash_custom_rules.list` (IPv4) + main router [`amoc-v6-lan-guard.sh`](extras/asuswrt-merlin/amoc-v6-lan-guard.sh) (IPv6 `3478/5349/19302`).
+    2. **Layer 2 — Local NIC enumeration (`host` candidates)**: the browser reads its own Wi-Fi interface's global IPv6 address **directly in local memory** without sending a single packet, so no router firewall can intercept it. Desktop Edge/Chrome/Firefox mask local NIC IPs automatically via mDNS (`*.local`), whereas some mobile browsers expose raw global IPv6 addresses.
+  - **Fixes (pick one)**:
+    - Enable mDNS local-IP hiding in the mobile browser (`edge://flags/#enable-webrtc-hide-local-ips-with-mdns` or `chrome://flags/#enable-webrtc-hide-local-ips-with-mdns` → `Enabled`), or use **Brave** / **Firefox** (`about:config` → `media.peerconnection.enabled = false`).
+    - Or, if you require zero global IPv6 addresses on mobile NICs at all, disable LAN IPv6 on the main router and reinstall `amoc-guard` with `--ipv6-mode disable`.
 
 ---
 
@@ -418,8 +452,10 @@ amoc-guard/
 │   ├── amoc-guard.init              # /etc/init.d/amoc-guard procd service
 │   └── oc-conn-reaper.init          # /etc/init.d/oc-conn-reaper procd idle-reaper service
 ├── templates/                       # Subscription-agnostic rules, sniffer, sysctl & UCI templates
+├── extras/
+│   └── asuswrt-merlin/              # Optional Asuswrt-Merlin main-router RDNSS & IPv6 STUN/DNS guard kit
 └── tests/
-    └── test_amoc_config.py          # Cross-platform offline unit test suite (28 tests)
+    └── test_amoc_config.py          # Cross-platform offline unit test suite (32 tests)
 ```
 
 Run the cross-platform offline unit tests on Linux, macOS, Windows, or OpenWrt:
